@@ -108,12 +108,24 @@ function createPaymentUrl({
  * Xác thực dữ liệu trả về từ VNPay (Return URL hoặc IPN)
  */
 function verifyReturnUrl(vnpParams) {
+  // Chế độ mô phỏng cổng thanh toán CHỈ cho phép ở môi trường phi-production (development/test)
   if (vnpParams && (vnpParams.isMock === 'true' || vnpParams.isMock === true)) {
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        isValid: false,
+        isSuccess: false,
+        bookingId: '',
+        amount: 0,
+        responseCode: '97',
+        transactionStatus: '97',
+      };
+    }
+
     const rawTxnRef = vnpParams.vnp_TxnRef || '';
     const bookingId = rawTxnRef.split('_')[0];
     return {
       isValid: true,
-      isSuccess: true,
+      isSuccess: vnpParams.vnp_ResponseCode ? vnpParams.vnp_ResponseCode === '00' : true,
       bookingId,
       amount: vnpParams.vnp_Amount ? Number(vnpParams.vnp_Amount) / 100 : 0,
       bankCode: vnpParams.vnp_BankCode || 'VNPAYQR',
@@ -121,8 +133,8 @@ function verifyReturnUrl(vnpParams) {
       cardType: vnpParams.vnp_CardType || 'QR',
       payDate: vnpParams.vnp_PayDate || formatDateToVNPayString(new Date()),
       orderInfo: vnpParams.vnp_OrderInfo || '',
-      responseCode: '00',
-      transactionStatus: '00',
+      responseCode: vnpParams.vnp_ResponseCode || '00',
+      transactionStatus: vnpParams.vnp_TransactionStatus || '00',
     };
   }
 

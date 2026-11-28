@@ -1,4 +1,4 @@
-﻿require('dotenv').config({ override: true });
+﻿require('dotenv').config();
 const http = require('http');
 const socketIO = require('socket.io');
 const app = require('./app');

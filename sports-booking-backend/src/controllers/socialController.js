@@ -5,6 +5,8 @@ const Post = require('../models/Post');
 const Booking = require('../models/Booking');
 const Rating = require('../models/Rating');
 const Venue = require('../models/Venue');
+const notificationService = require('../services/notificationService');
+const { buildDirectRoomId } = require('../sockets/chatSocket');
 
 const id = (v) => v.toString();
 const areFriends = (a, b) =>
@@ -111,7 +113,16 @@ const requestFriend = async (req, res, next) => {
         { requester_id: recipient._id, recipient_id: req.user._id },
       ],
     });
-    if (existing) return res.status(409).json({ message: 'Lời mời kết bạn đã tồn tại' });
+    if (existing) {
+      if (existing.status === 'rejected') {
+        existing.requester_id = req.user._id;
+        existing.recipient_id = recipient._id;
+        existing.status = 'pending';
+        await existing.save();
+        return res.status(200).json({ success: true, data: { friendship: existing } });
+      }
+      return res.status(409).json({ message: 'Lời mời kết bạn đã tồn tại' });
+    }
     const friendship = await Friendship.create({ requester_id: req.user._id, recipient_id: recipient._id });
     res.status(201).json({ success: true, data: { friendship } });
   } catch (e) {
@@ -157,14 +168,17 @@ const reviewFriend = async (req, res, next) => {
 const messages = async (req, res, next) => {
   try {
     if (!(await areFriends(req.user._id, req.params.userId))) return res.status(403).json({ message: 'Bạn chỉ có thể chat với bạn bè' });
-    const list = await Message.find({
+    // Lấy 200 tin nhắn mới nhất rồi đảo chiều theo thứ tự thời gian tăng dần
+    const recentDesc = await Message.find({
       $or: [
         { sender_id: req.user._id, recipient_id: req.params.userId },
         { sender_id: req.params.userId, recipient_id: req.user._id },
       ],
     })
-      .sort({ createdAt: 1 })
-      .limit(200);
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+    const list = recentDesc.reverse();
     await Message.updateMany({ sender_id: req.params.userId, recipient_id: req.user._id, read_at: null }, { read_at: new Date() });
     res.json({ success: true, data: { messages: list } });
   } catch (e) {
@@ -182,6 +196,15 @@ const sendMessage = async (req, res, next) => {
       content: req.body.content || '',
       image_url: req.body.image_url || '',
     });
+
+    // Phát tin nhắn thời gian thực qua Socket.IO đến phòng chat chung & kênh cá nhân của người nhận
+    const io = notificationService.getIO();
+    if (io) {
+      const dmRoom = buildDirectRoomId(req.user._id, req.params.userId);
+      io.to(dmRoom).emit('receive_message', message);
+      io.to(`user_${req.params.userId}`).emit('new_chat_message', message);
+    }
+
     res.status(201).json({ success: true, data: { message } });
   } catch (e) {
     next(e);

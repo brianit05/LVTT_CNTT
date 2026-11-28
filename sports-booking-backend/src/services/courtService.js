@@ -1,12 +1,13 @@
+const mongoose = require('mongoose');
 const Court = require('../models/Court');
+const Venue = require('../models/Venue');
+const Booking = require('../models/Booking');
+const { BOOKING_STATUS, HTTP_STATUS } = require('../constants');
 
 const createCourt = async (venueId, data) => {
   const court = await Court.create({ ...data, venue_id: venueId });
   return court;
 };
-
-const mongoose = require('mongoose');
-const Venue = require('../models/Venue');
 
 const listCourtsByVenue = async (venueIdOrSlug) => {
   let venueId = venueIdOrSlug;
@@ -21,7 +22,7 @@ const getCourtById = async (id) => {
   const court = await Court.findById(id);
   if (!court) {
     const error = new Error('Không tìm thấy sân');
-    error.statusCode = 404;
+    error.statusCode = HTTP_STATUS.NOT_FOUND;
     throw error;
   }
   return court;
@@ -37,6 +38,16 @@ const updateCourt = async (court, updates) => {
 };
 
 const deleteCourt = async (court) => {
+  const activeBooking = await Booking.exists({
+    court_id: court._id,
+    status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
+    end_time: { $gt: new Date() },
+  });
+  if (activeBooking) {
+    const error = new Error('Không thể xóa sân con đang có đơn đặt lịch sắp tới');
+    error.statusCode = HTTP_STATUS.CONFLICT;
+    throw error;
+  }
   await court.deleteOne();
 };
 

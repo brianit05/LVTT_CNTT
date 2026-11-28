@@ -1,32 +1,24 @@
 const express = require('express');
-const { body } = require('express-validator');
 const bookingController = require('../controllers/bookingController');
 const { protect } = require('../middlewares/authMiddleware');
+const validate = require('../middlewares/validateMiddleware');
+const {
+  createBookingValidation,
+  cancelBookingValidation,
+  updateBookingStatusValidation,
+  settleCommissionValidation,
+} = require('../validations/bookingValidation');
 
 const router = express.Router();
 
-const createBookingValidation = [
-  body('court_id').isMongoId().withMessage('court_id không hợp lệ'),
-  body('count').optional().isInt({ min: 1, max: 20 }).withMessage('count phải là số nguyên từ 1 đến 20'),
-  body('start_time').isISO8601().withMessage('start_time phải theo định dạng ISO8601'),
-  body('end_time').isISO8601().withMessage('end_time phải theo định dạng ISO8601'),
-  body('payment_method').optional().isIn(['cash', 'bank_transfer', 'vnpay']),
-];
-
-// Mọi role đã đăng nhập đều có thể đặt sân (player thường dùng, nhưng không giới hạn)
-router.post('/', protect, createBookingValidation, bookingController.createBooking);
+// Mọi role đã đăng nhập đều có thể đặt sân (chủ sân bị chặn tự đặt sân của chính mình tại tầng Service)
+router.post('/', protect, validate(createBookingValidation), bookingController.createBooking);
 router.get('/me', protect, bookingController.getMyBookings);
 router.get('/venue/:venueId', protect, bookingController.getVenueBookings);
-router.patch('/:id/cancel', protect, body('reason').optional().isString(), bookingController.cancelBooking);
+router.patch('/:id/cancel', protect, validate(cancelBookingValidation), bookingController.cancelBooking);
 router.get('/owner/revenue-report', protect, bookingController.getOwnerRevenueReport);
-router.post('/settle-commission', protect, bookingController.settleCommission);
+router.post('/settle-commission', protect, validate(settleCommissionValidation), bookingController.settleCommission);
 router.patch('/:id/owner-confirm-play', protect, bookingController.ownerConfirmPlayed);
-router.patch(
-  '/:id/status',
-  protect,
-  body('status').optional().isIn(['pending', 'confirmed', 'cancelled', 'completed']),
-  body('paid').optional().isBoolean(),
-  bookingController.updateBookingStatus
-);
+router.patch('/:id/status', protect, validate(updateBookingStatusValidation), bookingController.updateBookingStatus);
 
 module.exports = router;

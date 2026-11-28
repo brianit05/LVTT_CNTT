@@ -14,6 +14,7 @@ const { protect } = require('../middlewares/authMiddleware');
 const validate = require('../middlewares/validateMiddleware');
 const {
   registerValidation,
+  updateProfileValidation,
   loginValidation,
   forgotPasswordValidation,
   verifyOtpValidation,
@@ -27,7 +28,7 @@ router.get('/stats', getPublicStats);
 router.post('/register', validate(registerValidation), register);
 router.post('/login', validate(loginValidation), login);
 router.get('/me', protect, getMe);
-router.put('/profile', protect, updateProfile);
+router.put('/profile', protect, validate(updateProfileValidation), updateProfile);
 router.put('/change-password', protect, validate(changePasswordValidation), changePassword);
 
 // Password Reset Flow routes

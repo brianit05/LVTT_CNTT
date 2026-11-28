@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment Variables & Secrets
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+
+# Production Build & Coverage
+dist/
+**/dist/
+build/
+coverage/
+
+# Logs & OS Files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Local AI / Editor Metadata
+.agents/
+skills-lock.json

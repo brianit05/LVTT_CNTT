@@ -185,10 +185,12 @@ const rejectPost = async (req, res, next) => {
   }
 };
 
-// Xóa bài đăng (admin)
+// Xóa bài đăng (admin) kèm dọn dẹp bình luận và danh sách tham gia
 const deletePost = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const Comment = require('../models/Comment');
+    const PostParticipant = require('../models/PostParticipant');
 
     const post = await Post.findByIdAndDelete(id);
 
@@ -197,6 +199,11 @@ const deletePost = async (req, res, next) => {
       error.statusCode = 404;
       throw error;
     }
+
+    await Promise.all([
+      Comment.deleteMany({ post_id: post._id }),
+      PostParticipant.deleteMany({ post_id: post._id }),
+    ]);
 
     res.status(200).json({
       success: true,

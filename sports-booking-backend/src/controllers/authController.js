@@ -1,18 +1,13 @@
-const { validationResult } = require('express-validator');
 const authService = require('../services/authService');
 const notificationService = require('../services/notificationService');
+const { HTTP_STATUS, ROLES } = require('../constants');
 
 // @route   POST /api/auth/register
 // @access  Public
 const register = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, errors: errors.array() });
-  }
-
   try {
-    const { name, email, password, phone, role } = req.body;
-    const { user, token } = await authService.registerUser({ name, email, password, phone, role });
+    const { name, email, password, phone } = req.body;
+    const { user, token } = await authService.registerUser({ name, email, password, phone });
 
     // Tạo notification cho admin về người dùng mới
     await notificationService.createNotification({
@@ -26,11 +21,11 @@ const register = async (req, res, next) => {
       metadata: {
         userId: user._id,
         userEmail: email,
-        userRole: role || 'player',
+        userRole: ROLES.PLAYER,
       },
     });
 
-    res.status(201).json({
+    res.status(HTTP_STATUS.CREATED).json({
       success: true,
       message: 'Đăng ký thành công',
       data: { user, token },
@@ -43,16 +38,11 @@ const register = async (req, res, next) => {
 // @route   POST /api/auth/login
 // @access  Public
 const login = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, errors: errors.array() });
-  }
-
   try {
     const { email, password } = req.body;
     const { user, token } = await authService.loginUser({ email, password });
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       message: 'Đăng nhập thành công',
       data: { user, token },
@@ -106,15 +96,10 @@ const getPublicStats = async (req, res, next) => {
 // @route   POST /api/auth/forgot-password
 // @access  Public
 const forgotPassword = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, errors: errors.array() });
-  }
-
   try {
     const { email } = req.body;
     const result = await authService.requestPasswordResetOtp({ email });
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       message: result.message,
       data: { email: result.email },
@@ -127,15 +112,10 @@ const forgotPassword = async (req, res, next) => {
 // @route   POST /api/auth/verify-otp
 // @access  Public
 const verifyResetOtp = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, errors: errors.array() });
-  }
-
   try {
     const { email, otp } = req.body;
     const result = await authService.verifyPasswordResetOtp({ email, otp });
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       message: result.message,
       data: { resetToken: result.resetToken },
@@ -148,15 +128,10 @@ const verifyResetOtp = async (req, res, next) => {
 // @route   POST /api/auth/reset-password
 // @access  Public
 const resetPassword = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, errors: errors.array() });
-  }
-
   try {
     const { email, resetToken, newPassword } = req.body;
     const result = await authService.resetPasswordWithToken({ email, resetToken, newPassword });
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       message: result.message,
     });
@@ -168,11 +143,6 @@ const resetPassword = async (req, res, next) => {
 // @route   PUT /api/auth/change-password
 // @access  Private
 const changePassword = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, errors: errors.array() });
-  }
-
   try {
     const { currentPassword, newPassword } = req.body;
     const result = await authService.changePassword({
@@ -181,7 +151,7 @@ const changePassword = async (req, res, next) => {
       newPassword,
     });
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       message: result.message,
     });

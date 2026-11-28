@@ -1,3 +1,5 @@
+const os = require('os');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Profile = require('../models/Profile');
 const Venue = require('../models/Venue');
@@ -9,6 +11,7 @@ const Post = require('../models/Post');
 const notificationService = require('./notificationService');
 
 const PLATFORM_COMMISSION_RATE = 0.05;
+const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const getTimeAgo = (date) => {
   if (!date) return 'recently';
@@ -118,7 +121,8 @@ const buildBookingWeekSeries = (bookings, now = new Date()) => {
   for (let offset = 0; offset <= 6; offset += 1) {
     const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    dayMap.set(key, { label: `T${date.getDay() === 0 ? 7 : date.getDay()}`, count: 0, fullLabel: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) });
+    const dayLabel = date.getDay() === 0 ? 'CN' : `T${date.getDay() + 1}`;
+    dayMap.set(key, { label: dayLabel, count: 0, fullLabel: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) });
   }
 
   bookings.forEach((booking) => {
@@ -316,10 +320,21 @@ const getDashboardData = async () => {
     },
   ];
 
+  // Đo lường tài nguyên thực tế từ tiến trình Node.js, OS và kết nối Mongoose
+  const memUsage = process.memoryUsage();
+  const heapUsedMb = Math.round(memUsage.heapUsed / (1024 * 1024));
+  const heapTotalMb = Math.max(1, Math.round(memUsage.heapTotal / (1024 * 1024)));
+  const heapPercent = Math.min(100, Math.round((heapUsedMb / heapTotalMb) * 100));
+  const cpuCores = Math.max(1, os.cpus()?.length || 1);
+  const totalSysMemGb = (os.totalmem() / (1024 ** 3)).toFixed(1);
+  const freeSysMemGb = (os.freemem() / (1024 ** 3)).toFixed(1);
+  const sysMemPercent = Math.min(100, Math.round(((os.totalmem() - os.freemem()) / Math.max(1, os.totalmem())) * 100));
+  const dbReady = mongoose.connection.readyState === 1;
+
   const healthMetrics = [
-    { label: 'API LATENCY', value: `${Math.max(25, Math.min(96, 30 + Math.round(totalUsers / 600)))}ms`, width: `${Math.min(100, 30 + (totalUsers / 2000) * 100)}%` },
-    { label: 'SERVER LOAD', value: `${Math.min(99, Math.max(35, 45 + Math.round(totalVenues / 15)))}%`, width: `${Math.min(100, 45 + (totalVenues / 25))}%` },
-    { label: 'ACTIVE DB CONNS', value: `${Math.min(5000, Math.max(1200, 1200 + Math.round(totalUsers / 10)))} / 5,000`, width: `${Math.min(100, 20 + (totalUsers / 3000) * 100)}%` },
+    { label: 'NODE HEAP MEM', value: `${heapUsedMb} / ${heapTotalMb} MB`, width: `${heapPercent}%` },
+    { label: `RAM (${cpuCores} CORES)`, value: `${sysMemPercent}% (Free ${freeSysMemGb}/${totalSysMemGb}GB)`, width: `${sysMemPercent}%` },
+    { label: 'MONGODB STATE', value: dbReady ? 'CONNECTED (READY)' : 'DISCONNECTED', width: dbReady ? '100%' : '10%' },
   ];
 
   return {
@@ -428,8 +443,8 @@ const getBookings = async () => {
   const bookings = await Booking.find()
     .sort({ createdAt: -1 })
     .populate('user_id', 'name email phone avatar')
-    .populate('venue_id', 'name province address owner_id')
-    .populate('court_id', 'name type')
+    .populate('venue_id', 'name province detailed_address owner_id')
+    .populate('court_id', 'name sport_type defaultPricePerHour')
     .lean();
 
   return bookings.map((b) => ({
@@ -443,14 +458,14 @@ const getBookingDetail = async (id) => {
     .populate('user_id', 'name email phone avatar')
     .populate({
       path: 'venue_id',
-      select: 'name province address detailed_address owner_id',
+      select: 'name province detailed_address owner_id',
       populate: { path: 'owner_id', select: 'name email phone' },
     })
-    .populate('court_id', 'name type price_per_hour')
+    .populate('court_id', 'name sport_type defaultPricePerHour')
     .lean();
 };
 
-const updateBookingStatus = async (id, status, cancel_reason = '') => {
+const updateBookingStatus = async (id, status, cancel_reason = '', reviewerUser = null) => {
   const booking = await Booking.findById(id);
   if (!booking) return null;
 
@@ -487,6 +502,7 @@ const updateBookingStatus = async (id, status, cancel_reason = '') => {
       message,
       targetId: booking._id,
       targetUrl: '/my-bookings',
+      actorId: reviewerUser?._id || null,
       actorName: 'Admin',
       metadata: {
         bookingId: booking._id,
@@ -611,18 +627,30 @@ const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
 };
 
 const getComments = async (search = '') => {
-  let query = {};
-  if (search) {
-    query.content = { $regex: search, $options: 'i' };
+  const query = {};
+  if (search && search.trim()) {
+    query.content = { $regex: new RegExp(escapeRegex(search.trim()), 'i') };
   }
-  return Comment.find(query)
+  const rows = await Comment.find(query)
     .populate('user_id', 'name email avatar phone isActive role')
     .populate({
       path: 'post_id',
-      select: 'title sport status is_locked author_id',
-      populate: { path: 'author_id', select: 'name avatar' },
+      select: 'title sport_type status publishStatus user_id',
+      populate: { path: 'user_id', select: 'name avatar' },
     })
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return rows.map((row) => ({
+    ...row,
+    post_id: row.post_id
+      ? {
+          ...row.post_id,
+          sport: row.post_id.sport_type,
+          author_id: row.post_id.user_id,
+        }
+      : null,
+  }));
 };
 
 const deleteCommentAdmin = async (commentId, reason = '', reviewerUser = null) => {

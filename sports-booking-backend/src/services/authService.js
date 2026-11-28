@@ -2,25 +2,27 @@ const crypto = require('crypto');
 const User = require('../models/User');
 const Profile = require('../models/Profile');
 const PasswordReset = require('../models/PasswordReset');
+const Venue = require('../models/Venue');
+const Booking = require('../models/Booking');
+const Rating = require('../models/Rating');
+const { ROLES, HTTP_STATUS } = require('../constants');
 const generateToken = require('../utils/generateToken');
 const { sendPasswordResetOtpEmail } = require('../utils/emailService');
 
 /**
  * Đăng ký người dùng mới.
- * Lưu ý bảo mật: KHÔNG cho phép người dùng tự đăng ký role 'admin'
- * qua API public. Role 'admin' chỉ được gán thủ công trong DB
- * hoặc bởi một admin khác qua route riêng (không nằm trong scope này).
+ * Bảo mật RBAC: Mọi tài khoản đăng ký mới qua API public đều mặc định là 'player'.
+ * Muốn nâng cấp lên 'owner' phải gửi hồ sơ qua OwnerRequest để Admin phê duyệt.
  */
-const registerUser = async ({ name, email, password, phone, role }) => {
+const registerUser = async ({ name, email, password, phone }) => {
   const existing = await User.findOne({ email });
   if (existing) {
     const error = new Error('Email đã được sử dụng');
-    error.statusCode = 409;
+    error.statusCode = HTTP_STATUS.CONFLICT;
     throw error;
   }
 
-  // Chỉ cho phép public tự chọn role 'player' hoặc 'owner'
-  const safeRole = role === 'owner' ? 'owner' : 'player';
+  const safeRole = ROLES.PLAYER;
 
   const user = await User.create({ name, email, password, phone, role: safeRole });
   await Profile.create({
@@ -28,7 +30,7 @@ const registerUser = async ({ name, email, password, phone, role }) => {
     full_name: user.name,
     phone: user.phone || '',
     role: safeRole,
-    permissions: safeRole === 'admin' ? ['manage_users', 'manage_venues'] : safeRole === 'owner' ? ['manage_venues'] : [],
+    permissions: [],
   });
 
   return {
@@ -123,11 +125,7 @@ const updateUserProfile = async (userId, profileData) => {
   if (profileData.gender !== undefined) profile.gender = profileData.gender;
   if (profileData.address !== undefined) profile.address = profileData.address;
   if (profileData.interests !== undefined) profile.interests = profileData.interests;
-  if (profileData.role !== undefined) {
-    profile.role = profileData.role;
-    user.role = profileData.role;
-  }
-  if (profileData.permissions !== undefined) profile.permissions = profileData.permissions;
+  // Bảo mật: Tuyệt đối KHÔNG cho phép cập nhật role hoặc permissions qua API cập nhật hồ sơ cá nhân
 
   await user.save();
   await profile.save();
@@ -139,18 +137,14 @@ const updateUserProfile = async (userId, profileData) => {
 };
 
 const getPublicStats = async () => {
-  const Venue = require('../models/Venue');
-  const Booking = require('../models/Booking');
-  const Rating = require('../models/Rating');
-
   const [userCount, venueCount, bookingCount, ratings] = await Promise.all([
     User.countDocuments({ isActive: true }),
     Venue.countDocuments({ status: 'approved' }),
     Booking.countDocuments({ status: { $ne: 'cancelled' } }),
-    Rating.find({ status: 'approved' }).select('score'),
+    Rating.find({ status: 'approved' }).select('score').lean(),
   ]);
 
-  let satisfactionRate = '99.8%';
+  let satisfactionRate = 'Chưa có đánh giá';
   if (ratings && ratings.length > 0) {
     const positive = ratings.filter((r) => r.score >= 4).length;
     satisfactionRate = `${((positive / ratings.length) * 100).toFixed(1)}%`;
@@ -209,8 +203,8 @@ const requestPasswordResetOtp = async ({ email }) => {
   // Xóa các OTP cũ của email này
   await PasswordReset.deleteMany({ email: cleanEmail });
 
-  // Tạo mã OTP 6 số ngẫu nhiên
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  // Tạo mã OTP 6 số ngẫu nhiên an toàn mật mã học (CSPRNG)
+  const otp = crypto.randomInt(100000, 1000000).toString();
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // Có hiệu lực 5 phút
 
   await PasswordReset.create({

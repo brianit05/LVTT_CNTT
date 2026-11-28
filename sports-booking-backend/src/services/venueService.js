@@ -1,5 +1,11 @@
+const mongoose = require('mongoose');
 const Venue = require('../models/Venue');
 const Court = require('../models/Court');
+const Booking = require('../models/Booking');
+const Rating = require('../models/Rating');
+const OwnerRequest = require('../models/OwnerRequest');
+const { generateUniqueSlug } = require('../utils/slugify');
+const { BOOKING_STATUS, HTTP_STATUS } = require('../constants');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -65,7 +71,7 @@ const searchVenues = async ({ area, keyword, sport, region, province, page = 1, 
   const skip = (Number(page) - 1) * Number(limit);
 
   const [venues, total] = await Promise.all([
-    Venue.find(query).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+    Venue.find(query).select('-business_license_url').sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
     Venue.countDocuments(query),
   ]);
 
@@ -74,9 +80,6 @@ const searchVenues = async ({ area, keyword, sport, region, province, page = 1, 
     pagination: { total, page: Number(page), limit: Number(limit), totalPages: Math.ceil(total / limit) },
   };
 };
-
-const mongoose = require('mongoose');
-const { generateUniqueSlug } = require('../utils/slugify');
 
 const getVenueById = async (idOrSlug) => {
   let venue = null;
@@ -157,6 +160,22 @@ const updateVenue = async (venue, updates) => {
 };
 
 const deleteVenue = async (venue) => {
+  const activeBooking = await Booking.exists({
+    venue_id: venue._id,
+    status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
+    end_time: { $gt: new Date() },
+  });
+  if (activeBooking) {
+    const error = new Error('Không thể xóa cơ sở sân đang có lịch đặt sân sắp tới chưa hoàn tất');
+    error.statusCode = HTTP_STATUS.CONFLICT;
+    throw error;
+  }
+
+  await Promise.all([
+    Court.deleteMany({ venue_id: venue._id }),
+    Rating.deleteMany({ venue_id: venue._id }),
+    OwnerRequest.deleteMany({ $or: [{ 'payload.venueId': venue._id }, { 'payload.venue_id': venue._id }] }),
+  ]);
   await venue.deleteOne();
 };
 

@@ -1,24 +1,45 @@
 ﻿{
   "info": {
-    "_postman_id": "playnex-api-2026",
-    "name": "PlayNEX API Collection (Graduation Thesis)",
-    "description": "Tập hợp các API Endpoints hoàn chỉnh của hệ thống Đặt sân Thể thao PlayNEX",
+    "_postman_id": "playnex-api-2026-complete",
+    "name": "PlayNEX RESTful API Collection (Graduation Thesis)",
+    "description": "Bộ sưu tập đầy đủ các nhóm API của nền tảng Đặt sân Thể thao & Kết nối Cộng đồng PlayNEX (Auth, Venues, Courts, Bookings, VNPay Payment, Owner Requests, Community Posts, Social & Chat, Ratings, Notifications, Uploads, Admin).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5000" },
+    { "key": "jwt_token", "value": "" },
+    { "key": "venue_id", "value": "" },
+    { "key": "court_id", "value": "" },
+    { "key": "booking_id", "value": "" },
+    { "key": "post_id", "value": "" }
+  ],
   "item": [
     {
-      "name": "Authentication & User",
+      "name": "01. Health & Public Stats",
       "item": [
         {
-          "name": "Register Account",
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "{{base_url}}/api/health" }
+        },
+        {
+          "name": "Public Platform Stats",
+          "request": { "method": "GET", "url": "{{base_url}}/api/auth/stats" }
+        }
+      ]
+    },
+    {
+      "name": "02. Authentication, Profile & OTP Password Reset",
+      "item": [
+        {
+          "name": "Register Player Account",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Nguyen Van A\",\n  \"email\": \"nguyenvana@gmail.com\",\n  \"password\": \"Password123!\",\n  \"phone\": \"0901234567\",\n  \"role\": \"player\"\n}"
+              "raw": "{\n  \"name\": \"Nguyễn Văn A\",\n  \"email\": \"nguyenvana@playnex.vn\",\n  \"password\": \"Password123!\",\n  \"phone\": \"0901234567\"\n}"
             },
-            "url": { "raw": "{{base_url}}/api/auth/register", "host": ["{{base_url}}"], "path": ["api", "auth", "register"] }
+            "url": "{{base_url}}/api/auth/register"
           }
         },
         {
@@ -30,28 +51,100 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"admin@playnex.vn\",\n  \"password\": \"Password123!\"\n}"
             },
-            "url": { "raw": "{{base_url}}/api/auth/login", "host": ["{{base_url}}"], "path": ["api", "auth", "login"] }
+            "url": "{{base_url}}/api/auth/login"
           }
-        }
-      ]
-    },
-    {
-      "name": "Venues & Courts",
-      "item": [
+        },
         {
-          "name": "Get Venues List",
+          "name": "Get Current User & Profile (/me)",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{base_url}}/api/venues", "host": ["{{base_url}}"], "path": ["api", "venues"] }
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/auth/me"
+          }
+        },
+        {
+          "name": "Update Personal Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nguyễn Văn A\",\n  \"phone\": \"0901234567\",\n  \"birth_year\": 2003,\n  \"gender\": \"male\",\n  \"interests\": [\"football\", \"badminton\"]\n}"
+            },
+            "url": "{{base_url}}/api/auth/profile"
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"Password123!\",\n  \"newPassword\": \"NewPassword123!\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/change-password"
+          }
+        },
+        {
+          "name": "Forgot Password - Request OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"nguyenvana@playnex.vn\"\n}" },
+            "url": "{{base_url}}/api/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Forgot Password - Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"nguyenvana@playnex.vn\",\n  \"otp\": \"123456\"\n}" },
+            "url": "{{base_url}}/api/auth/verify-otp"
+          }
+        },
+        {
+          "name": "Forgot Password - Reset With Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nguyenvana@playnex.vn\",\n  \"resetToken\": \"token_from_verify_step\",\n  \"newPassword\": \"Password123!\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/reset-password"
           }
         }
       ]
     },
     {
-      "name": "Bookings",
+      "name": "03. Venues & Courts",
       "item": [
         {
-          "name": "Create Booking",
+          "name": "Search Approved Venues",
+          "request": { "method": "GET", "url": "{{base_url}}/api/venues?region=Miền Nam&province=Hồ Chí Minh&page=1&limit=12" }
+        },
+        {
+          "name": "Get Venue Detail (ID or Slug)",
+          "request": { "method": "GET", "url": "{{base_url}}/api/venues/{{venue_id}}" }
+        },
+        {
+          "name": "Get My Venues (Owner)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/venues/mine"
+          }
+        },
+        {
+          "name": "Create Venue (Owner)",
           "request": {
             "method": "POST",
             "header": [
@@ -60,9 +153,329 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"court_id\": \"66e4a2b9f1d2e34567890abc\",\n  \"start_time\": \"2026-09-25T18:00:00.000Z\",\n  \"end_time\": \"2026-09-25T19:30:00.000Z\",\n  \"payment_method\": \"cash\"\n}"
+              "raw": "{\n  \"name\": \"Cụm Sân Thể Thao PlayNEX Quận 7\",\n  \"detailed_address\": \"123 Nguyễn Thị Thập, Quận 7\",\n  \"region\": \"Miền Nam\",\n  \"province\": \"Hồ Chí Minh\",\n  \"price_per_hour\": 200000,\n  \"court_count\": 4,\n  \"sports\": [\"Bóng đá\", \"Cầu lông\"],\n  \"business_license_url\": \"/uploads/venues/sample-license.pdf\"\n}"
             },
-            "url": { "raw": "{{base_url}}/api/bookings", "host": ["{{base_url}}"], "path": ["api", "bookings"] }
+            "url": "{{base_url}}/api/venues"
+          }
+        },
+        {
+          "name": "List Courts By Venue",
+          "request": { "method": "GET", "url": "{{base_url}}/api/venues/{{venue_id}}/courts" }
+        },
+        {
+          "name": "Create Court In Venue (Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sân 5 số 1\",\n  \"sport_type\": \"football\",\n  \"defaultPricePerHour\": 200000,\n  \"pricingRules\": [\n    { \"dayType\": \"weekday\", \"startTime\": \"17:00\", \"endTime\": \"22:00\", \"pricePerHour\": 300000 }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/venues/{{venue_id}}/courts"
+          }
+        },
+        {
+          "name": "Check Court Availability By Date",
+          "request": { "method": "GET", "url": "{{base_url}}/api/courts/{{court_id}}/availability?date=2026-12-01" }
+        },
+        {
+          "name": "Update Court Pricing/Info",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"defaultPricePerHour\": 220000,\n  \"isActive\": true\n}" },
+            "url": "{{base_url}}/api/courts/{{court_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Bookings, VNPay Payment & Commission",
+      "item": [
+        {
+          "name": "Create Booking (Single or Multi-Court)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"court_id\": \"{{court_id}}\",\n  \"count\": 1,\n  \"start_time\": \"2026-12-01T11:00:00.000Z\",\n  \"end_time\": \"2026-12-01T12:30:00.000Z\",\n  \"payment_method\": \"vnpay\",\n  \"deposit_rate\": 0.3\n}"
+            },
+            "url": "{{base_url}}/api/bookings"
+          }
+        },
+        {
+          "name": "Get My Bookings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/me"
+          }
+        },
+        {
+          "name": "Cancel My Booking",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Bận đột xuất\"\n}" },
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/cancel"
+          }
+        },
+        {
+          "name": "Owner - List Venue Bookings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/venue/{{venue_id}}"
+          }
+        },
+        {
+          "name": "Owner - Update Booking Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"confirmed\"\n}" },
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/status"
+          }
+        },
+        {
+          "name": "Owner - Confirm Customer Played & Paid",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/owner-confirm-play"
+          }
+        },
+        {
+          "name": "Owner - Revenue & Commission Report",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/owner/revenue-report"
+          }
+        },
+        {
+          "name": "Owner - Settle 5% Platform Commission",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"venueId\": \"{{venue_id}}\"\n}" },
+            "url": "{{base_url}}/api/bookings/settle-commission"
+          }
+        },
+        {
+          "name": "Payment - Create VNPay Signed URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"booking_id\": \"{{booking_id}}\",\n  \"deposit_rate\": 0.3\n}" },
+            "url": "{{base_url}}/api/payment/create-vnpay-url"
+          }
+        },
+        {
+          "name": "Payment - VNPay Return Callback",
+          "request": { "method": "GET", "url": "{{base_url}}/api/payment/vnpay-return" }
+        },
+        {
+          "name": "Payment - VNPay IPN Webhook",
+          "request": { "method": "GET", "url": "{{base_url}}/api/payment/vnpay-ipn" }
+        }
+      ]
+    },
+    {
+      "name": "05. Partner Owner Requests & Uploads",
+      "item": [
+        {
+          "name": "Submit Become Owner Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"become_owner\",\n  \"title\": \"Đăng ký đối tác chủ sân\",\n  \"description\": \"Cụm 4 sân cầu lông tiêu chuẩn thảm PVC\"\n}"
+            },
+            "url": "{{base_url}}/api/owner-requests"
+          }
+        },
+        {
+          "name": "Upload Venue/Chat Files (Multipart)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/uploads?prefix=venue"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Community Matchmaking, Social, Chat & Ratings",
+      "item": [
+        {
+          "name": "List Approved Community Posts",
+          "request": { "method": "GET", "url": "{{base_url}}/api/posts?page=1&limit=10" }
+        },
+        {
+          "name": "Create Matchmaking Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Giao lưu cầu lông trình độ TB-Khá tối Thứ 6\",\n  \"content\": \"Cần tuyển thêm 3 bạn nam/nữ đánh đôi vui vẻ, chia tiền sân đều.\",\n  \"sport_type\": \"badminton\",\n  \"region\": \"Miền Nam\",\n  \"province\": \"Hồ Chí Minh\",\n  \"time\": \"2026-12-04T12:00:00.000Z\",\n  \"end_time\": \"2026-12-04T14:00:00.000Z\",\n  \"expected_players\": 3,\n  \"level\": \"intermediate\"\n}"
+            },
+            "url": "{{base_url}}/api/posts"
+          }
+        },
+        {
+          "name": "Request To Join Post",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/posts/{{post_id}}/join"
+          }
+        },
+        {
+          "name": "Add Comment To Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"Cho mình đăng ký 1 slot nhé!\"\n}" },
+            "url": "{{base_url}}/api/posts/{{post_id}}/comments"
+          }
+        },
+        {
+          "name": "Social - List Friends & Requests",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/social/friends"
+          }
+        },
+        {
+          "name": "Social - Send Direct Message (Realtime Socket Broadcast)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"Tối nay ra sân đúng 7h nhé bạn!\"\n}" },
+            "url": "{{base_url}}/api/social/messages/TARGET_USER_ID"
+          }
+        },
+        {
+          "name": "Ratings - Check Eligibility",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/ratings/venue/{{venue_id}}/eligibility"
+          }
+        },
+        {
+          "name": "Ratings - Submit Venue Rating",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"venue_id\": \"{{venue_id}}\",\n  \"score\": 5,\n  \"comment\": \"Mặt sân mới, đèn sáng không chói mắt!\"\n}" },
+            "url": "{{base_url}}/api/ratings"
+          }
+        },
+        {
+          "name": "Notifications - Get My Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/notifications"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. System Administration (Admin Role)",
+      "item": [
+        {
+          "name": "Admin - Overview Dashboard & Real Telemetry",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/admin/dashboard"
+          }
+        },
+        {
+          "name": "Admin - Manage Users",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/admin/users"
+          }
+        },
+        {
+          "name": "Admin - Manage Venues",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/admin/venues"
+          }
+        },
+        {
+          "name": "Admin - Review Owner Request",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"approved\",\n  \"note\": \"Hồ sơ hợp lệ\"\n}" },
+            "url": "{{base_url}}/api/admin/requests/REQUEST_ID"
+          }
+        },
+        {
+          "name": "Admin - Moderate Comments",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/admin/comments"
+          }
+        },
+        {
+          "name": "Admin - Pending Community Posts",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/admin/posts/pending"
           }
         }
       ]

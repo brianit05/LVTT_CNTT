@@ -22,6 +22,20 @@ const errorHandler = (err, req, res, next) => {
     message = `Giá trị của '${field}' đã tồn tại trong hệ thống`;
   }
 
+  // Lỗi định dạng ObjectId không hợp lệ của Mongoose
+  if (err.name === 'CastError') {
+    statusCode = 400;
+    message = `Định dạng mã định danh (${err.path}) không hợp lệ`;
+  }
+
+  // Lỗi upload file từ Multer (vượt dung lượng / vượt số lượng file)
+  if (err.name === 'MulterError') {
+    statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    message = err.code === 'LIMIT_FILE_SIZE'
+      ? 'Kích thước tệp tải lên vượt quá giới hạn 10MB'
+      : `Lỗi tải tệp lên: ${err.message}`;
+  }
+
   // Lỗi validate của Mongoose
   if (err.name === 'ValidationError') {
     statusCode = 400;

@@ -13,10 +13,25 @@ const registerValidation = [
   body('password')
     .isLength({ min: 8 })
     .withMessage('Mật khẩu phải có ít nhất 8 ký tự'),
-  body('role')
-    .optional()
-    .isIn(['player', 'owner'])
-    .withMessage("Role chỉ được là 'player' hoặc 'owner'"),
+];
+
+const updateProfileValidation = [
+  body('name').optional().trim().notEmpty().withMessage('Họ tên không được để trống'),
+  body('phone')
+    .optional({ values: 'falsy' })
+    .trim()
+    .matches(/^0\d{9}$/)
+    .withMessage('Số điện thoại phải bắt đầu bằng số 0 và có đúng 10 chữ số'),
+  body('birth_year')
+    .optional({ values: 'null' })
+    .isInt({ min: 1920, max: new Date().getFullYear() })
+    .withMessage('Năm sinh không hợp lệ'),
+  body('gender')
+    .optional({ values: 'falsy' })
+    .isIn(['male', 'female', 'other', 'Nam', 'Nữ', 'Khác'])
+    .withMessage('Giới tính không hợp lệ'),
+  body('role').not().exists().withMessage('Không được phép tự ý thay đổi quyền hạn (role)'),
+  body('permissions').not().exists().withMessage('Không được phép tự ý thay đổi quyền hạn (permissions)'),
 ];
 
 const loginValidation = [
@@ -53,6 +68,7 @@ const changePasswordValidation = [
 
 module.exports = {
   registerValidation,
+  updateProfileValidation,
   loginValidation,
   forgotPasswordValidation,
   verifyOtpValidation,

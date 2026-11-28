@@ -61,7 +61,7 @@ const notificationSchema = new mongoose.Schema(
     actorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      default: null,
     },
     actorName: {
       type: String,

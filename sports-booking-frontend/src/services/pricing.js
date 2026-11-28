@@ -1,3 +1,7 @@
+import { useCurrency } from '../composables/useCurrency'
+
+const { formatVND: formatCurrencyVND } = useCurrency()
+
 // Đồng bộ logic với Court.methods.getPriceForTime ở backend (chỉ dùng để ƯỚC TÍNH
 // hiển thị trên UI — giá thật luôn được backend tính lại khi tạo booking).
 export function getPriceForTime(court, date) {
@@ -25,6 +29,6 @@ export function calculateCourtPrice(court, startHour, endHour, dateStr) {
 }
 
 export function formatVND(amount) {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount || 0)
+  return formatCurrencyVND(amount || 0)
 }
 

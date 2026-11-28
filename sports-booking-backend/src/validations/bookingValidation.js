@@ -1,20 +1,45 @@
 ﻿const { body } = require('express-validator');
+const { BOOKING_STATUS, PAYMENT_METHODS } = require('../constants');
 
 const createBookingValidation = [
   body('court_id').isMongoId().withMessage('court_id không hợp lệ'),
-  body('start_time').isISO8601().withMessage('start_time phải là định dạng ngày giờ hợp lệ'),
-  body('end_time').isISO8601().withMessage('end_time phải là định dạng ngày giờ hợp lệ'),
+  body('count').optional().isInt({ min: 1, max: 20 }).withMessage('count phải là số nguyên từ 1 đến 20'),
+  body('start_time').isISO8601().withMessage('start_time phải theo định dạng ISO8601'),
+  body('end_time').isISO8601().withMessage('end_time phải theo định dạng ISO8601'),
   body('payment_method')
     .optional()
-    .isIn(['cash', 'bank_transfer', 'vnpay'])
+    .isIn(Object.values(PAYMENT_METHODS))
     .withMessage('Phương thức thanh toán không hợp lệ'),
+  body('deposit_rate')
+    .optional()
+    .isFloat({ min: 0, max: 1 })
+    .withMessage('Tỷ lệ cọc phải nằm trong khoảng từ 0 đến 1'),
+  body('note').optional().isString().trim().isLength({ max: 500 }).withMessage('Ghi chú tối đa 500 ký tự'),
 ];
 
 const cancelBookingValidation = [
+  body('reason').optional().isString().trim().isLength({ max: 500 }).withMessage('Lý do hủy tối đa 500 ký tự'),
+];
+
+const updateBookingStatusValidation = [
+  body('status')
+    .optional()
+    .isIn(Object.values(BOOKING_STATUS))
+    .withMessage('Trạng thái đơn đặt sân không hợp lệ'),
+  body('paid').optional().isBoolean().withMessage('Trường paid phải là kiểu boolean'),
+  body('reason').optional().isString().trim(),
   body('cancel_reason').optional().isString().trim(),
+];
+
+const settleCommissionValidation = [
+  body('venueId').optional({ values: 'falsy' }).isMongoId().withMessage('venueId không hợp lệ'),
+  body('bookingIds').optional().isArray().withMessage('bookingIds phải là một mảng'),
+  body('bookingIds.*').optional().isMongoId().withMessage('Phần tử trong bookingIds không hợp lệ'),
 ];
 
 module.exports = {
   createBookingValidation,
   cancelBookingValidation,
+  updateBookingStatusValidation,
+  settleCommissionValidation,
 };

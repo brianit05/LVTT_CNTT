@@ -1,9 +1,11 @@
 ﻿FROM node:20-alpine
 
+ENV TZ=Asia/Ho_Chi_Minh
+
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install
+RUN npm ci --omit=dev
 
 COPY . .
 

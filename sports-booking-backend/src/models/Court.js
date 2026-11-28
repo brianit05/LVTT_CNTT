@@ -64,18 +64,38 @@ const courtSchema = new mongoose.Schema(
       type: Boolean,
       default: true, // Owner có thể tắt (ẩn) sân tạm thời để bảo trì
     },
+    lockVersion: {
+      // Khóa phiên bản phục vụ chống Write Skew Anomaly trong MongoDB Snapshot Isolation Transaction
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );
 
+const VN_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 /**
- * Tính giá theo giờ tại một thời điểm cụ thể, dựa vào pricingRules.
+ * Tính giá theo giờ tại một thời điểm cụ thể, dựa vào pricingRules (luôn chuẩn hóa theo múi giờ GMT+7 Việt Nam).
  * Nếu không có rule nào khớp, trả về defaultPricePerHour.
  */
 courtSchema.methods.getPriceForTime = function getPriceForTime(date) {
-  const day = date.getDay(); // 0 = CN, 6 = Thứ 7
-  const dayType = day === 0 || day === 6 ? 'weekend' : 'weekday';
-  const hhmm = date.toTimeString().slice(0, 5); // 'HH:mm'
+  const parts = VN_TIME_FORMATTER.formatToParts(date);
+  const partMap = {};
+  for (const { type, value } of parts) {
+    partMap[type] = value;
+  }
+
+  const isWeekend = partMap.weekday === 'Sat' || partMap.weekday === 'Sun';
+  const dayType = isWeekend ? 'weekend' : 'weekday';
+  const hour = partMap.hour === '24' ? '00' : partMap.hour;
+  const hhmm = `${hour}:${partMap.minute}`; // 'HH:mm' theo giờ Việt Nam
 
   const matched = this.pricingRules.find(
     (rule) => rule.dayType === dayType && hhmm >= rule.startTime && hhmm < rule.endTime

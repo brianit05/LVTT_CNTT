@@ -13,6 +13,7 @@ const bookingId = ref(route.query.booking_id || route.query.bookingId || '')
 const amount = ref(Number(route.query.amount) || 0)
 const orderInfo = ref(route.query.orderInfo || route.query.order_info || `Thanh toan tien coc san PlayNEX - Don #${bookingId.value.slice(-6)}`)
 const txnRef = ref(route.query.txnRef || `${bookingId.value}_${Date.now()}`)
+const sandboxPaymentUrl = ref(route.query.paymentUrl || '')
 
 const booking = ref(null)
 const loading = ref(true)
@@ -92,6 +93,11 @@ function handleContinueATM() {
 }
 
 async function handleCompletePayment(isQR = false) {
+  if (!isQR && step.value === 'otp' && otpCode.value.trim() !== '123456') {
+    toastStore.show('Mã xác thực OTP thử nghiệm không chính xác (mã mặc định: 123456).', 'error')
+    return
+  }
+
   processing.value = true
   step.value = 'processing'
 
@@ -345,8 +351,15 @@ onUnmounted(() => {
                   Mô phỏng Quét mã & Thanh toán Thành công ngay
                 </button>
                 <p class="text-[11px] text-center text-slate-400 mt-1.5">
-                  (Bấm nút trên để hoàn tất thanh toán cọc tức thì cho bài thuyết trình / demo)
+                  (Chế độ mô phỏng cổng thanh toán phục vụ môi trường kiểm thử / demo luận văn)
                 </p>
+                <a
+                  v-if="sandboxPaymentUrl"
+                  :href="sandboxPaymentUrl"
+                  class="mt-2 block text-center text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Hoặc mở URL chữ ký HMAC-SHA512 trên VNPay Sandbox ↗
+                </a>
               </div>
             </div>
           </div>

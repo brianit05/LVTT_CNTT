@@ -2,9 +2,34 @@ import { io } from 'socket.io-client'
 
 let socket = null
 let currentUser = null
+let activeToken = null
+
+function resolveSocketServerUrl() {
+  if (import.meta.env.VITE_SERVER_URL) return import.meta.env.VITE_SERVER_URL
+  const apiUrl = import.meta.env.VITE_API_URL || ''
+  if (apiUrl.startsWith('http')) {
+    return apiUrl.replace(/\/api\/?$/, '')
+  }
+  if (typeof window !== 'undefined' && window.location.port !== '5173') {
+    return window.location.origin
+  }
+  return 'http://localhost:5000'
+}
 
 export const initializeSocket = (user = null) => {
+  const token = localStorage.getItem('sanviet_token') || sessionStorage.getItem('sanviet_token') || null
+  if (!token) {
+    disconnectSocket()
+    return null
+  }
+
+  // Nếu đổi tài khoản / đổi JWT token thì ngắt socket cũ và tạo kết nối xác thực mới
+  if (socket && activeToken && activeToken !== token) {
+    disconnectSocket()
+  }
+
   if (user) currentUser = user
+  activeToken = token
 
   const uid = currentUser?._id || currentUser?.id
 
@@ -18,9 +43,10 @@ export const initializeSocket = (user = null) => {
     return socket
   }
 
-  const serverUrl = import.meta.env.VITE_SERVER_URL || 'http://localhost:5000'
+  const serverUrl = resolveSocketServerUrl()
 
   socket = io(serverUrl, {
+    auth: { token },
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,
@@ -28,34 +54,24 @@ export const initializeSocket = (user = null) => {
   })
 
   socket.on('connect', () => {
-    console.log('[Socket.io] Connected to server')
     if (currentUser?.role === 'admin') {
       socket.emit('join_admin_notifications')
-      console.log('[Socket.io] Re-joined admin_notifications room')
     }
     const currentUid = currentUser?._id || currentUser?.id
     if (currentUid) {
       socket.emit('join_user_notifications', String(currentUid))
-      console.log('[Socket.io] Re-joined user room:', String(currentUid))
     }
   })
 
-  socket.on('disconnect', () => {
-    console.log('[Socket.io] Disconnected from server')
-  })
-
-  socket.on('error', (error) => {
-    console.error('[Socket.io] Error:', error)
+  socket.on('connect_error', (error) => {
+    console.warn('[Socket.io] Kết nối realtime thất bại:', error.message)
   })
 
   return socket
 }
 
 export const joinAdminNotifications = () => {
-  if (!socket) {
-    console.error('[Socket.io] Socket not initialized')
-    return
-  }
+  if (!socket) return
   socket.emit('join_admin_notifications')
 }
 
@@ -70,10 +86,7 @@ export const leaveAdminNotifications = () => {
 }
 
 export const onNewNotification = (callback) => {
-  if (!socket) {
-    console.error('[Socket.io] Socket not initialized')
-    return
-  }
+  if (!socket) return
   socket.off('new_notification')
   socket.on('new_notification', callback)
 }
@@ -91,4 +104,6 @@ export const disconnectSocket = () => {
     socket.disconnect()
     socket = null
   }
+  currentUser = null
+  activeToken = null
 }

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '../services/api'
-import { initializeSocket, joinAdminNotifications, joinUserNotifications, onNewNotification, onNotificationsRead, leaveAdminNotifications } from '../services/notificationSocket'
+import { initializeSocket, joinAdminNotifications, joinUserNotifications, onNewNotification, onNotificationsRead, leaveAdminNotifications, disconnectSocket } from '../services/notificationSocket'
 import { useAuthStore } from './auth'
 
 export const useAdminNotificationStore = defineStore('adminNotification', () => {
@@ -172,9 +172,10 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     leaveAdminNotifications()
   }
 
-  // Reset store
+  // Reset store & ngắt kết nối Socket an toàn khi đăng xuất
   const reset = () => {
-    cleanupSocket()
+    disconnectSocket()
+    socket.value = null
     notifications.value = []
     liveAlerts.value = []
     unreadCount.value = 0

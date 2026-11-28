@@ -1,22 +1,18 @@
-const { validationResult } = require('express-validator');
 const bookingService = require('../services/bookingService');
 const Venue = require('../models/Venue');
+const { HTTP_STATUS, ROLES } = require('../constants');
 
 // @route   POST /api/bookings
 // @access  Private (đã đăng nhập, mọi role đều được đặt sân)
 const createBooking = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
-
   try {
     const ipAddr =
       req.headers['x-forwarded-for'] ||
-      req.connection.remoteAddress ||
-      req.socket.remoteAddress ||
-      req.connection.socket.remoteAddress ||
+      req.connection?.remoteAddress ||
+      req.socket?.remoteAddress ||
       '127.0.0.1';
     const booking = await bookingService.createBooking(req.user._id, { ...req.body, ipAddr });
-    res.status(201).json({ success: true, message: 'Đặt sân thành công, đang chờ xác nhận', data: { booking } });
+    res.status(HTTP_STATUS.CREATED).json({ success: true, message: 'Đặt sân thành công, đang chờ xác nhận', data: { booking } });
   } catch (err) {
     next(err);
   }
@@ -40,7 +36,7 @@ const getVenueBookings = async (req, res, next) => {
     const venue = await Venue.findById(req.params.venueId);
     if (!venue) return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở' });
 
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = req.user.role === ROLES.ADMIN;
     const isOwner = venue.owner_id.toString() === req.user._id.toString();
     if (!isAdmin && !isOwner) {
       return res.status(403).json({ success: false, message: 'Bạn không có quyền xem đơn của cơ sở này' });
@@ -72,7 +68,7 @@ const updateBookingStatus = async (req, res, next) => {
     const booking = await bookingService.getBookingById(req.params.id);
     const venue = await Venue.findById(booking.venue_id);
 
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = req.user.role === ROLES.ADMIN;
     const isOwner = venue && venue.owner_id.toString() === req.user._id.toString();
     if (!isAdmin && !isOwner) {
       return res.status(403).json({ success: false, message: 'Bạn không có quyền cập nhật đơn này' });

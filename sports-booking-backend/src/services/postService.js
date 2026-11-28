@@ -1,5 +1,7 @@
 const Post = require('../models/Post');
 const PostParticipant = require('../models/PostParticipant');
+const Comment = require('../models/Comment');
+const { HTTP_STATUS } = require('../constants');
 
 const createPost = async (userId, data) => {
   if (new Date(data.end_time) <= new Date(data.time)) {
@@ -79,6 +81,11 @@ const getPostById = async (id) => {
 
 const requestJoin = async (postId, userId) => {
   const post = await getPostById(postId);
+  if (post.publishStatus !== 'approved') {
+    const error = new Error('Bài đăng này hiện chưa được phê duyệt công khai');
+    error.statusCode = HTTP_STATUS.BAD_REQUEST;
+    throw error;
+  }
   if (post.user_id._id.toString() === userId.toString()) { const error = new Error('Bạn không thể tham gia bài viết của chính mình'); error.statusCode = 400; throw error; }
   if (post.status !== 'open') { const error = new Error('Bài đăng đã đóng tuyển thành viên'); error.statusCode = 400; throw error; }
   if (post.end_time <= new Date()) { const error = new Error('Bài đăng đã quá thời gian kết thúc, không thể tham gia'); error.statusCode = 400; throw error; }
@@ -109,9 +116,13 @@ const reviewJoinRequest = async (postId, requestId, userId, status) => {
 const updatePost = async (post, userId, updates) => {
   if (post.user_id.toString() !== userId.toString()) {
     const error = new Error('Bạn không có quyền sửa bài đăng này');
-    error.statusCode = 403;
+    error.statusCode = HTTP_STATUS.FORBIDDEN;
     throw error;
   }
+
+  const contentChanged =
+    (updates.title !== undefined && updates.title !== post.title) ||
+    (updates.content !== undefined && updates.content !== post.content);
 
   const allowedFields = ['title', 'content', 'sport_type', 'region', 'province', 'level', 'time', 'end_time', 'location_text', 'venue_id', 'expected_players', 'status'];
   allowedFields.forEach((field) => {
@@ -123,6 +134,12 @@ const updatePost = async (post, userId, updates) => {
       }
     }
   });
+
+  // Bảo mật kiểm duyệt: Nếu sửa tiêu đề hoặc nội dung bài đã duyệt -> chuyển lại sang chờ Admin duyệt
+  if (contentChanged && post.publishStatus === 'approved') {
+    post.publishStatus = 'pending';
+  }
+
   await post.save();
   return post;
 };
@@ -130,9 +147,13 @@ const updatePost = async (post, userId, updates) => {
 const deletePost = async (post, userId, isAdmin) => {
   if (!isAdmin && post.user_id.toString() !== userId.toString()) {
     const error = new Error('Bạn không có quyền xóa bài đăng này');
-    error.statusCode = 403;
+    error.statusCode = HTTP_STATUS.FORBIDDEN;
     throw error;
   }
+  await Promise.all([
+    Comment.deleteMany({ post_id: post._id }),
+    PostParticipant.deleteMany({ post_id: post._id }),
+  ]);
   await post.deleteOne();
 };
 

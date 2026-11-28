@@ -78,7 +78,8 @@ const reviewRequest = async (requestId, reviewerId, status, note) => {
     }
     await Profile.findOneAndUpdate(
       { user_id: request.user_id },
-      { role: 'owner' }
+      { role: 'owner', permissions: ['manage_venues'] },
+      { upsert: true }
     );
   }
 

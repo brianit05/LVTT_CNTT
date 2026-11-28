@@ -379,9 +379,10 @@ async function handleBooking() {
         name: 'vnpay-checkout',
         query: {
           booking_id: b?._id,
-          amount: b?.deposit_amount || depositAmount.value,
+          amount: b?.total_deposit_amount || b?.deposit_amount || depositAmount.value,
           orderInfo: `Coc tien san PlayNEX - Don #${b?._id ? b._id.slice(-6).toUpperCase() : ''}`,
           txnRef: b?.txnRef || `${b?._id}_${Date.now()}`,
+          paymentUrl: b?.paymentUrl || '',
         },
       })
       return

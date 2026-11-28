@@ -25,6 +25,9 @@ function shiftVnpayPayDate(str, offsetMs) {
 
 function shiftObjectDates(obj, offsetMs) {
   if (!obj || typeof obj !== 'object') return obj;
+  if (obj instanceof mongoose.Types.ObjectId || obj._bsontype === 'ObjectId' || obj._bsontype === 'ObjectID') {
+    return obj;
+  }
 
   if (obj instanceof Date) {
     return new Date(obj.getTime() + offsetMs);

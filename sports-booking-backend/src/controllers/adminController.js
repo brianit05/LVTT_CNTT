@@ -129,7 +129,7 @@ const updateBookingStatus = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Trạng thái đơn không hợp lệ' });
     }
 
-    const booking = await adminService.updateBookingStatus(req.params.id, status, cancel_reason);
+    const booking = await adminService.updateBookingStatus(req.params.id, status, cancel_reason, req.user);
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy đơn đặt sân' });
     }

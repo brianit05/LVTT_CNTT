@@ -1,53 +1,39 @@
-﻿import { ref, onMounted, onUnmounted } from 'vue'
-import { io } from 'socket.io-client'
-
-let socketInstance = null
+﻿import { ref } from 'vue'
+import { initializeSocket, getSocket } from '../services/notificationSocket'
+import { useAuthStore } from '../stores/auth'
 
 /**
- * Composable quản lý kết nối Socket.IO toàn cục
+ * Composable quản lý kết nối Socket.IO có xác thực JWT dùng chung cho Chat & Notification.
  */
 export function useSocket() {
   const isConnected = ref(false)
+  const auth = useAuthStore()
 
-  const getSocket = () => {
-    if (!socketInstance) {
-      const serverUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000'
-      socketInstance = io(serverUrl, {
-        withCredentials: true,
-        autoConnect: true,
-      })
-
-      socketInstance.on('connect', () => {
+  const connect = () => {
+    const sock = getSocket() || initializeSocket(auth.user)
+    if (sock) {
+      isConnected.value = Boolean(sock.connected)
+      sock.on('connect', () => {
         isConnected.value = true
-        console.log('[Socket Composable] Đã kết nối Socket server:', socketInstance.id)
       })
-
-      socketInstance.on('disconnect', () => {
+      sock.on('disconnect', () => {
         isConnected.value = false
-        console.log('[Socket Composable] Ngắt kết nối Socket server')
       })
     }
-    return socketInstance
+    return sock
   }
 
-  const joinRoom = (roomName) => {
-    const socket = getSocket()
-    if (socket && roomName) {
-      socket.emit('join_room', roomName)
-    }
-  }
-
-  const leaveRoom = (roomName) => {
-    const socket = getSocket()
-    if (socket && roomName) {
-      socket.emit('leave_room', roomName)
+  const joinChatRoom = (friendUserId) => {
+    const sock = connect()
+    if (sock && friendUserId) {
+      sock.emit('join_chat_room', String(friendUserId))
     }
   }
 
   return {
-    socket: getSocket(),
     isConnected,
-    joinRoom,
-    leaveRoom,
+    connect,
+    getSocket,
+    joinChatRoom,
   }
 }

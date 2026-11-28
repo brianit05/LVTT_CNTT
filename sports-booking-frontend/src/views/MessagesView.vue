@@ -5,11 +5,13 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
 import { useToastStore } from '../stores/toast'
+import { useSocket } from '../composables/useSocket'
 import UserProfileModal from '../components/UserProfileModal.vue'
 
 const auth = useAuthStore()
 const chatStore = useChatStore()
 const toastStore = useToastStore()
+const { connect: connectSocket, joinChatRoom } = useSocket()
 
 // =========================================================
 // STATE
@@ -88,6 +90,7 @@ async function select(friend) {
   active.value = friend
   if (friend?.user?._id) {
     chatStore.markFriendRead(friend.user._id)
+    joinChatRoom(friend.user._id)
   }
   await loadMessages(true)
 }
@@ -165,18 +168,47 @@ async function review(row, status) {
   }
 }
 
+const handleIncomingRealtimeMessage = async (msg) => {
+  if (!msg || !msg._id) return
+  const activePartnerId = String(active.value?.user?._id || '')
+  const isCurrentConversation =
+    activePartnerId &&
+    (String(msg.sender_id) === activePartnerId || String(msg.recipient_id) === activePartnerId)
+
+  if (isCurrentConversation) {
+    const exists = messages.value.some((m) => String(m._id) === String(msg._id))
+    if (!exists) {
+      messages.value.push(msg)
+      await scrollBottom()
+    }
+    chatStore.markFriendRead(activePartnerId)
+  } else {
+    await loadFriends()
+  }
+}
+
 onMounted(async () => {
   await loadFriends()
+  const sock = connectSocket()
+  if (sock) {
+    sock.off('receive_message', handleIncomingRealtimeMessage)
+    sock.on('receive_message', handleIncomingRealtimeMessage)
+  }
+
+  // Đồng bộ dự phòng nhẹ mỗi 30s (tin nhắn chính đã truyền tức thì qua Socket.IO)
   refreshTimer = setInterval(async () => {
     await loadFriends()
-    await loadMessages()
-  }, 2500)
+  }, 30000)
   clockTimer = setInterval(() => {
     messages.value = [...messages.value]
   }, 30000)
 })
 
 onBeforeUnmount(() => {
+  const sock = connectSocket()
+  if (sock) {
+    sock.off('receive_message', handleIncomingRealtimeMessage)
+  }
   if (refreshTimer) clearInterval(refreshTimer)
   if (clockTimer) clearInterval(clockTimer)
 })

@@ -25,6 +25,14 @@ const createTransporter = () => {
   });
 };
 
+const escapeHtml = (unsafe = '') =>
+  String(unsafe)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+
 /**
  * Gửi mã OTP xác nhận quên mật khẩu
  * @param {string} toEmail - Địa chỉ email người nhận
@@ -33,6 +41,7 @@ const createTransporter = () => {
  */
 const sendPasswordResetOtpEmail = async (toEmail, otp, userName = 'Bạn') => {
   const transporter = createTransporter();
+  const safeUserName = escapeHtml(userName);
   const fromEmail = process.env.EMAIL_FROM || (process.env.EMAIL_USER ? `"PlayNEX Support" <${process.env.EMAIL_USER}>` : '"PlayNEX Support" <no-reply@playnex.vn>');
 
   const htmlContent = `
@@ -64,7 +73,7 @@ const sendPasswordResetOtpEmail = async (toEmail, otp, userName = 'Bạn') => {
           <div class="brand-sub">Nền Tảng Đặt Sân & Thể Thao Cộng Đồng</div>
         </div>
         <div class="content">
-          <div class="greeting">Xin chào ${userName},</div>
+          <div class="greeting">Xin chào ${safeUserName},</div>
           <p class="desc">
             Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản PlayNEX của bạn. Hãy sử dụng mã xác thực (OTP) dưới đây để tiếp tục quá trình khôi phục:
           </p>
@@ -85,9 +94,11 @@ const sendPasswordResetOtpEmail = async (toEmail, otp, userName = 'Bạn') => {
     </html>
   `;
 
-  console.log('====================================================');
-  console.log(`[EMAIL OTP] Đang gửi OTP [${otp}] đến email: ${toEmail}`);
-  console.log('====================================================');
+  if (process.env.NODE_ENV !== 'production' || !transporter) {
+    console.log('====================================================');
+    console.log(`[EMAIL OTP - DEV] Đang gửi OTP [${otp}] đến email: ${toEmail}`);
+    console.log('====================================================');
+  }
 
   if (!transporter) {
     console.warn('[EMAIL WARNING] Chưa cấu hình EMAIL_USER và EMAIL_PASS trong .env. Email không được gửi qua SMTP thực tế (đã ghi log mã OTP ở trên để test).');

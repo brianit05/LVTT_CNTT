@@ -1,24 +1,72 @@
-﻿describe('Booking Logic & Conflict Check Tests', () => {
-  test('Tính toán giá thuê sân theo khung giờ', () => {
-    const defaultPricePerHour = 200000;
-    const durationHours = 1.5;
-    const totalPrice = defaultPricePerHour * durationHours;
-    expect(totalPrice).toBe(300000);
+﻿const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const Court = require('../../src/models/Court');
+const { calculatePrice } = require('../../src/services/bookingService');
+const validate = require('../../src/middlewares/validateMiddleware');
+const { createBookingValidation } = require('../../src/validations/bookingValidation');
+
+describe('Booking Pricing, Timezone (GMT+7) & Validation Unit Tests', () => {
+  it('tính giá mặc định chính xác theo thời lượng thuê sân khi không có pricingRules', () => {
+    const court = new Court({
+      name: 'Sân 5 số 1',
+      sport_type: 'football',
+      defaultPricePerHour: 200000,
+      pricingRules: [],
+    });
+
+    const start = new Date('2026-10-05T17:00:00+07:00');
+    const end = new Date('2026-10-05T18:30:00+07:00'); // 1.5 giờ
+    const total = calculatePrice(court, start, end);
+    assert.equal(total, 300000);
   });
 
-  test('Phát hiện trùng lặp lịch khi 2 khung giờ giao nhau', () => {
-    const existingStart = new Date('2026-09-25T17:00:00Z');
-    const existingEnd = new Date('2026-09-25T18:30:00Z');
+  it('áp dụng đúng khung giá cao điểm theo múi giờ Việt Nam (GMT+7) kể cả khi truyền chuỗi UTC', () => {
+    const court = new Court({
+      name: 'Sân Cầu Lông VIP',
+      sport_type: 'badminton',
+      defaultPricePerHour: 100000,
+      pricingRules: [
+        { dayType: 'weekday', startTime: '06:00', endTime: '17:00', pricePerHour: 120000 },
+        { dayType: 'weekday', startTime: '17:00', endTime: '22:00', pricePerHour: 240000 },
+      ],
+    });
 
-    const newStartOverlap = new Date('2026-09-25T18:00:00Z');
-    const newEndOverlap = new Date('2026-09-25T19:30:00Z');
+    // Thứ Hai 2026-10-05 từ 16:00 đến 18:00 giờ VN (= 09:00Z -> 11:00Z UTC)
+    // 1 giờ đầu (16h-17h) giá 120.000đ + 1 giờ sau (17h-18h) giá 240.000đ = 360.000đ
+    const startUtc = new Date('2026-10-05T09:00:00.000Z');
+    const endUtc = new Date('2026-10-05T11:00:00.000Z');
+    const total = calculatePrice(court, startUtc, endUtc);
+    assert.equal(total, 360000);
+  });
 
-    const hasOverlap = existingStart < newEndOverlap && existingEnd > newStartOverlap;
-    expect(hasOverlap).toBe(true);
+  it('trả về 0 VNĐ nếu khoảng thời gian không hợp lệ (end <= start)', () => {
+    const court = new Court({
+      name: 'Sân Tennis A',
+      sport_type: 'tennis',
+      defaultPricePerHour: 250000,
+    });
+    const t = new Date('2026-10-05T10:00:00.000Z');
+    assert.equal(calculatePrice(court, t, t), 0);
+  });
 
-    const newStartNoOverlap = new Date('2026-09-25T19:00:00Z');
-    const newEndNoOverlap = new Date('2026-09-25T20:30:00Z');
-    const hasOverlap2 = existingStart < newEndNoOverlap && existingEnd > newStartNoOverlap;
-    expect(hasOverlap2).toBe(false);
+  it('từ chối request tạo booking nếu court_id hoặc phương thức thanh toán sai chuẩn', async () => {
+    let statusCode = 200;
+    const req = {
+      body: {
+        court_id: 'not-a-mongo-id',
+        start_time: '2026-10-05T10:00:00.000Z',
+        end_time: '2026-10-05T11:00:00.000Z',
+        payment_method: 'bitcoin',
+      },
+    };
+    const res = {
+      status(code) {
+        statusCode = code;
+        return this;
+      },
+      json() {},
+    };
+    await validate(createBookingValidation)(req, res, () => {});
+    assert.equal(statusCode, 400);
   });
 });

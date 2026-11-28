@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import api from '../services/api'
+import { disconnectSocket } from '../services/notificationSocket'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -81,6 +82,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     logout() {
+      disconnectSocket()
       this.user = null
       this.token = null
       localStorage.removeItem('sanviet_user')

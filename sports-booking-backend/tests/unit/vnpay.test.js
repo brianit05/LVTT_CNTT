@@ -1,11 +1,11 @@
 const { describe, it } = require('node:test');
-const assert = require('node:assert');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
 const vnpayService = require('../../src/services/vnpayService');
 const vnpayConfig = require('../../src/config/vnpayConfig');
-const crypto = require('crypto');
 
-describe('VNPay Service Unit Tests', () => {
-  it('should generate a valid VNPay payment URL with required query parameters and checksum', () => {
+describe('VNPay Service & Security Unit Tests', () => {
+  it('sinh URL thanh toán VNPay chuẩn v2.1.0 kèm tham số vnp_Amount nhân 100 và chữ ký HMAC-SHA512', () => {
     const bookingId = '65f123456789012345678901';
     const amount = 150000;
     const { paymentUrl, txnRef } = vnpayService.createPaymentUrl({
@@ -14,15 +14,14 @@ describe('VNPay Service Unit Tests', () => {
       orderInfo: 'Coc tien san PlayNEX',
     });
 
-    assert.ok(paymentUrl);
     assert.ok(paymentUrl.includes(vnpayConfig.vnp_Url));
     assert.ok(paymentUrl.includes('vnp_Amount=15000000'));
     assert.ok(paymentUrl.includes('vnp_TmnCode=' + vnpayConfig.vnp_TmnCode));
     assert.ok(paymentUrl.includes('vnp_SecureHash='));
-    assert.ok(txnRef.includes(bookingId));
+    assert.ok(txnRef.startsWith(bookingId + '_'));
   });
 
-  it('should successfully verify a valid simulated VNPay return hash', () => {
+  it('xác thực thành công chữ ký HMAC-SHA512 hợp lệ từ VNPay Return URL', () => {
     const bookingId = '65f123456789012345678901';
     const rawTxnRef = bookingId + '_1710000000000';
     const mockParams = {
@@ -39,30 +38,45 @@ describe('VNPay Service Unit Tests', () => {
     };
 
     const sorted = vnpayService.sortObject(mockParams);
-    const signData = Object.keys(sorted).map(k => `${k}=${sorted[k]}`).join('&');
+    const signData = Object.keys(sorted)
+      .map((k) => `${k}=${sorted[k]}`)
+      .join('&');
     const hmac = crypto.createHmac('sha512', vnpayConfig.vnp_HashSecret);
-    const secureHash = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
-
-    mockParams.vnp_SecureHash = secureHash;
+    mockParams.vnp_SecureHash = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
 
     const result = vnpayService.verifyReturnUrl(mockParams);
-    assert.strictEqual(result.isValid, true);
-    assert.strictEqual(result.isSuccess, true);
-    assert.strictEqual(result.bookingId, bookingId);
-    assert.strictEqual(result.amount, 150000);
-    assert.strictEqual(result.transactionNo, '14567890');
+    assert.equal(result.isValid, true);
+    assert.equal(result.isSuccess, true);
+    assert.equal(result.bookingId, bookingId);
+    assert.equal(result.amount, 150000);
+    assert.equal(result.transactionNo, '14567890');
   });
 
-  it('should reject invalid checksum', () => {
-    const mockParams = {
+  it('từ chối giao dịch khi chữ ký vnp_SecureHash bị giả mạo', () => {
+    const result = vnpayService.verifyReturnUrl({
       vnp_Amount: '15000000',
       vnp_ResponseCode: '00',
       vnp_TxnRef: '65f123456789012345678901_1710000000000',
-      vnp_SecureHash: 'invalid_tampered_hash_value',
-    };
+      vnp_SecureHash: 'tampered_invalid_signature',
+    });
+    assert.equal(result.isValid, false);
+    assert.equal(result.isSuccess, false);
+  });
 
-    const result = vnpayService.verifyReturnUrl(mockParams);
-    assert.strictEqual(result.isValid, false);
-    assert.strictEqual(result.isSuccess, false);
+  it('chặn hoàn toàn cờ mô phỏng isMock=true khi chạy ở môi trường production', () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const result = vnpayService.verifyReturnUrl({
+        isMock: 'true',
+        vnp_Amount: '15000000',
+        vnp_ResponseCode: '00',
+        vnp_TxnRef: '65f123456789012345678901_1710000000000',
+      });
+      assert.equal(result.isValid, false);
+      assert.equal(result.isSuccess, false);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
   });
 });

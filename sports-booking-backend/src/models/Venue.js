@@ -63,10 +63,6 @@ const venueSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
-    quick_updates: {
-      type: [String],
-      default: [],
-    },
     rating: {
       type: Number,
       default: 0,
@@ -84,10 +80,10 @@ const venueSchema = new mongoose.Schema(
       sparse: true,
       unique: true,
     },
-    // Trạng thái kiểm duyệt bởi Admin — sân mới đăng ký mặc định 'pending'
+    // Trạng thái kiểm duyệt bởi Admin — sân mới đăng ký mặc định 'pending', có thể khóa 'locked'
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
+      enum: ['pending', 'approved', 'rejected', 'locked'],
       default: 'pending',
       index: true,
     },

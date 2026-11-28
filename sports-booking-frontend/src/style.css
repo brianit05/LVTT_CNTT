@@ -6725,9 +6725,9 @@
    SHARED COMPONENT OVERRIDES
    ========================================================= */
 
-.owner-dashboard-page :deep(.card),
-.owner-dashboard-page :deep(.stat-card),
-.owner-dashboard-page :deep(.frost-panel) {
+.owner-dashboard-page .card,
+.owner-dashboard-page .stat-card,
+.owner-dashboard-page .frost-panel {
   border-color: #30322e;
 
   background: #171817;
@@ -6736,43 +6736,43 @@
   box-shadow: none;
 }
 
-.owner-dashboard-page :deep(.input-field) {
+.owner-dashboard-page .input-field {
   border-color: #3a3d37;
 
   background: #20211f;
   color: #e6e7db;
 }
 
-.owner-dashboard-page :deep(label),
-.owner-dashboard-page :deep(.text-slate-700),
-.owner-dashboard-page :deep(.text-slate-900) {
+.owner-dashboard-page label,
+.owner-dashboard-page .text-slate-700,
+.owner-dashboard-page .text-slate-900 {
   color: #dedfd7 !important;
 }
 
-.owner-dashboard-page :deep(.text-slate-500),
-.owner-dashboard-page :deep(.text-slate-400) {
+.owner-dashboard-page .text-slate-500,
+.owner-dashboard-page .text-slate-400 {
   color: #a3a69b !important;
 }
 
-.owner-dashboard-page :deep(.stat-card)::before {
+.owner-dashboard-page .stat-card::before {
   background: #b7e900;
 }
 
-.owner-dashboard-page :deep(.btn-secondary) {
+.owner-dashboard-page .btn-secondary {
   border-color: #4a4d45;
 
   background: #20211f;
   color: #e6e7db;
 }
 
-.owner-dashboard-page :deep(.btn-primary) {
+.owner-dashboard-page .btn-primary {
   border-radius: 0;
 
   background: #b7e900;
   color: #111;
 }
 
-.owner-dashboard-page :deep(input[type="checkbox"]) {
+.owner-dashboard-page input[type="checkbox"] {
   accent-color: #b7e900;
 }
 
@@ -7143,7 +7143,7 @@
    ACCOUNT FORM
    ========================================================= */
 
-.account-form :deep(input[type="checkbox"]) {
+.account-form input[type="checkbox"] {
   accent-color: #76933d;
 }
 
@@ -8200,15 +8200,6 @@
   }
 
 }
-.min-h-screen :deep(h2.text-slate-100),
-.min-h-screen :deep(h3.text-slate-100) {
-  color: #102326;
-}
-
-.min-h-screen :deep(.text-slate-400) {
-  color: #64748b;
-}
-
 @media (max-width: 1023px) {
   .sticky {
     position: static;

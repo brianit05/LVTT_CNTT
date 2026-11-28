@@ -177,6 +177,7 @@ const approveRating = async (req, res, next) => {
           message: `Đánh giá của bạn cho sân "${venue?.name || 'sân'}" đã được phê duyệt và hiển thị công khai.`,
           targetId: rating.venue_id,
           targetUrl: `/venues/${venue?.slug || rating.venue_id}`,
+          actorId: req.user?._id || null,
           actorName: 'Admin',
         });
 
@@ -188,6 +189,7 @@ const approveRating = async (req, res, next) => {
             message: `Cơ sở sân "${venue.name}" vừa nhận được đánh giá ${rating.score} sao mới được duyệt.`,
             targetId: rating.venue_id,
             targetUrl: '/dashboard',
+            actorId: rating.user_id,
             actorName: 'Hệ thống',
           });
         }
@@ -224,6 +226,7 @@ const approveRating = async (req, res, next) => {
           message: `Đánh giá của bạn cho sân "${venue?.name || 'sân'}" không được phê duyệt.${reason ? ` Lý do: ${reason}` : ''}`,
           targetId: rating.venue_id,
           targetUrl: `/venues/${venue?.slug || rating.venue_id}`,
+          actorId: req.user?._id || null,
           actorName: 'Admin',
           metadata: {
             reason: reason || '',

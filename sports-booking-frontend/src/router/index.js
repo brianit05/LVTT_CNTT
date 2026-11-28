@@ -5,9 +5,9 @@ const routes = [
   { path: '/', name: 'home', component: () => import('../views/HomeView.vue') },
   { path: '/search', name: 'search', component: () => import('../views/SearchResultsView.vue') },
   { path: '/venues/:id', name: 'venue-detail', component: () => import('../views/VenueDetailView.vue'), props: true },
-  { path: '/login', name: 'login', component: () => import('../views/AuthView.vue'), meta: { guestOnly: true, hideHeaderFooter: true } },
-  { path: '/register', name: 'register', component: () => import('../views/AuthView.vue'), meta: { guestOnly: true, hideHeaderFooter: true } },
-  { path: '/forgot-password', name: 'forgot-password', component: () => import('../views/ForgotPasswordView.vue'), meta: { guestOnly: true, hideHeaderFooter: true } },
+  { path: '/login', name: 'login', component: () => import('../views/AuthView.vue'), meta: { guestOnly: true, hideHeaderFooter: true, layout: 'auth' } },
+  { path: '/register', name: 'register', component: () => import('../views/AuthView.vue'), meta: { guestOnly: true, hideHeaderFooter: true, layout: 'auth' } },
+  { path: '/forgot-password', name: 'forgot-password', component: () => import('../views/ForgotPasswordView.vue'), meta: { guestOnly: true, hideHeaderFooter: true, layout: 'auth' } },
   { path: '/community', name: 'community', component: () => import('../views/CommunityFeedView.vue') },
   { path: '/messages', name: 'messages', component: () => import('../views/MessagesView.vue'), meta: { requiresAuth: true } },
   {
@@ -20,11 +20,13 @@ const routes = [
     path: '/payment/vnpay-checkout',
     name: 'vnpay-checkout',
     component: () => import('../views/VNPayCheckoutView.vue'),
+    meta: { hideHeaderFooter: true, layout: 'auth' },
   },
   {
     path: '/payment/vnpay-return',
     name: 'vnpay-return',
     component: () => import('../views/VNPayReturnView.vue'),
+    meta: { hideHeaderFooter: true, layout: 'auth' },
   },
   {
     path: '/profile',
@@ -127,8 +129,8 @@ const routes = [
   {
     path: '/admin/posts',
     name: 'admin-posts',
-    component: () => import('../views/AdminPostsView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true },
+    component: () => import('../views/AdminSystemView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, layout: 'admin' },
   },
   {
     path: '/admin/posts/:id',

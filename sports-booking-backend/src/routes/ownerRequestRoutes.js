@@ -2,6 +2,8 @@ const express = require('express');
 const { body } = require('express-validator');
 const ownerRequestController = require('../controllers/ownerRequestController');
 const { protect, authorize } = require('../middlewares/authMiddleware');
+const validate = require('../middlewares/validateMiddleware');
+const { ROLES } = require('../constants');
 
 const router = express.Router();
 
@@ -11,8 +13,13 @@ const createRequestValidation = [
   body('description').optional().trim(),
 ];
 
-router.post('/', protect, createRequestValidation, ownerRequestController.createRequest);
-router.get('/', protect, authorize('admin'), ownerRequestController.listRequests);
-router.patch('/:id/review', protect, authorize('admin'), body('status').isIn(['approved', 'rejected']).withMessage('status không hợp lệ'), ownerRequestController.reviewRequest);
+const reviewRequestValidation = [
+  body('status').isIn(['approved', 'rejected']).withMessage("status phải là 'approved' hoặc 'rejected'"),
+  body('note').optional().isString().trim(),
+];
+
+router.post('/', protect, validate(createRequestValidation), ownerRequestController.createRequest);
+router.get('/', protect, authorize(ROLES.ADMIN), ownerRequestController.listRequests);
+router.patch('/:id/review', protect, authorize(ROLES.ADMIN), validate(reviewRequestValidation), ownerRequestController.reviewRequest);
 
 module.exports = router;

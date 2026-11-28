@@ -1,7 +1,7 @@
 ﻿<template>
-  <div class="min-h-screen flex items-center justify-center bg-slate-900 px-4 py-8">
-    <div class="w-full max-w-md">
+  <div class="flex min-h-screen flex-col bg-pitch text-slate-100">
+    <main class="flex-1">
       <slot />
-    </div>
+    </main>
   </div>
 </template>

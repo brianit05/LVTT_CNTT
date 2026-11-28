@@ -6,6 +6,7 @@ const Rating = require('../models/Rating');
 const User = require('../models/User');
 const notificationService = require('./notificationService');
 const vnpayService = require('./vnpayService');
+const { BOOKING_STATUS, PAYMENT_METHODS, HTTP_STATUS } = require('../constants');
 
 /**
  * Kiểm tra xem khoảng [start, end) có bị trùng với booking nào đang
@@ -36,12 +37,12 @@ const getAvailability = async (courtId, dateStr) => {
     throw error;
   }
 
-  const dayStart = new Date(`${dateStr}T00:00:00`);
-  const dayEnd = new Date(`${dateStr}T23:59:59.999`);
+  const dayStart = new Date(`${dateStr}T00:00:00+07:00`);
+  const dayEnd = new Date(`${dateStr}T23:59:59.999+07:00`);
 
   const bookings = await Booking.find({
     court_id: courtId,
-    status: { $in: ['pending', 'confirmed'] },
+    status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
     start_time: { $lte: dayEnd },
     end_time: { $gte: dayStart },
   })
@@ -104,32 +105,42 @@ const createBooking = async (userId, { court_id, start_time, end_time, payment_m
   }
   if (end <= start) {
     const error = new Error('end_time phải sau start_time');
-    error.statusCode = 400;
+    error.statusCode = HTTP_STATUS.BAD_REQUEST;
+    throw error;
+  }
+  if (end.getTime() - start.getTime() < 30 * 60 * 1000) {
+    const error = new Error('Thời lượng đặt sân tối thiểu là 30 phút');
+    error.statusCode = HTTP_STATUS.BAD_REQUEST;
     throw error;
   }
   if (start < new Date()) {
     const error = new Error('Không thể đặt sân cho khung giờ trong quá khứ');
-    error.statusCode = 400;
+    error.statusCode = HTTP_STATUS.BAD_REQUEST;
     throw error;
   }
 
   const court = await Court.findById(court_id);
   if (!court || !court.isActive) {
     const error = new Error('Sân không tồn tại hoặc đã ngừng hoạt động');
-    error.statusCode = 404;
+    error.statusCode = HTTP_STATUS.NOT_FOUND;
     throw error;
   }
 
-  // Không cho phép chủ cơ sở tự tạo booking cho sân thuộc quyền sở hữu của họ.
-  const venue = await Venue.findById(court.venue_id).select('owner_id');
+  // Kiểm tra cơ sở tồn tại, đã được duyệt và không cho phép chủ cơ sở tự đặt sân của chính mình
+  const venue = await Venue.findById(court.venue_id).select('owner_id name status');
   if (!venue) {
     const error = new Error('Không tìm thấy cơ sở của sân này');
-    error.statusCode = 404;
+    error.statusCode = HTTP_STATUS.NOT_FOUND;
+    throw error;
+  }
+  if (venue.status !== 'approved') {
+    const error = new Error('Cơ sở thể thao này hiện chưa được phê duyệt hoặc đang tạm ngưng nhận đặt sân');
+    error.statusCode = HTTP_STATUS.BAD_REQUEST;
     throw error;
   }
   if (venue.owner_id.toString() === userId.toString()) {
     const error = new Error('Chủ sân không thể đặt sân thuộc cơ sở của chính mình');
-    error.statusCode = 403;
+    error.statusCode = HTTP_STATUS.FORBIDDEN;
     throw error;
   }
 
@@ -137,154 +148,191 @@ const createBooking = async (userId, { court_id, start_time, end_time, payment_m
   let calculatedDepositRate = deposit_rate !== undefined ? Number(deposit_rate) : 0.3;
   if (calculatedDepositRate <= 0 || calculatedDepositRate > 1) calculatedDepositRate = 0.3;
 
-  const session = await mongoose.startSession();
   let createdBooking;
+  let totalGroupPrice = 0;
+  let totalDepositAmount = 0;
 
-  try {
-    await session.withTransaction(async () => {
-      // If only one court requested, proceed as before
-      if (!count || Number(count) <= 1) {
-        const overlap = await hasOverlap(court_id, start, end, session);
-        if (overlap) {
-          const error = new Error('Khung giờ này đã có người đặt. Vui lòng chọn khung giờ khác.');
-          error.statusCode = 409;
-          throw error;
-        }
+  const executeBookingCore = async (session = null) => {
+    const sessionOpt = session ? { session } : {};
 
-        const total_price = calculatePrice(court, start, end);
-        const deposit_amount = Math.round(total_price * calculatedDepositRate);
+    if (!count || Number(count) <= 1) {
+      // Khóa ghi mức bản ghi trên Court để chống Write Skew Anomaly dưới Snapshot Isolation
+      await Court.updateOne({ _id: court_id }, { $inc: { lockVersion: 1 } }, sessionOpt);
 
-        const created = await Booking.create(
-          [
-            {
-              user_id: userId,
-              court_id,
-              venue_id: court.venue_id,
-              start_time: start,
-              end_time: end,
-              total_price,
-              deposit_rate: calculatedDepositRate,
-              deposit_amount,
-              payment_method: payment_method || 'cash',
-              note,
-              status: 'pending',
-            },
-          ],
-          { session }
-        );
-        createdBooking = created[0];
-        return;
-      }
-
-      // For multi-court booking: try to reserve `count` consecutive courts (by ordering name)
-      const venueCourts = await Court.find({ venue_id: court.venue_id, isActive: true }).sort({ name: 1 });
-      const courtIds = venueCourts.map((c) => c._id.toString());
-      const startIndex = courtIds.indexOf(court_id.toString());
-      let chosenIds = [];
-
-      const allAvailable = async (ids) => {
-        for (const cid of ids) {
-          const overlap = await hasOverlap(cid, start, end, session);
-          if (overlap) return false;
-        }
-        return true;
-      };
-
-      if (startIndex !== -1) {
-        if (startIndex + count <= courtIds.length) {
-          const candidate = courtIds.slice(startIndex, startIndex + count);
-          if (await allAvailable(candidate)) chosenIds = candidate;
-        }
-        if (!chosenIds.length && startIndex - count + 1 >= 0) {
-          const candidate = courtIds.slice(startIndex - count + 1, startIndex + 1);
-          if (await allAvailable(candidate)) chosenIds = candidate;
-        }
-      }
-
-      if (!chosenIds.length) {
-        for (let i = 0; i + count <= courtIds.length; i += 1) {
-          const candidate = courtIds.slice(i, i + count);
-          if (await allAvailable(candidate)) {
-            chosenIds = candidate;
-            break;
-          }
-        }
-      }
-
-      if (!chosenIds.length) {
-        const available = [];
-        for (const cid of courtIds) {
-          if (await hasOverlap(cid, start, end, session)) continue;
-          available.push(cid);
-          if (available.length === count) break;
-        }
-        chosenIds = available;
-      }
-
-      if (!chosenIds.length || chosenIds.length < count) {
-        const error = new Error('Không tìm đủ sân trống liên tiếp cho số lượng yêu cầu. Vui lòng chọn khung giờ khác hoặc giảm số lượng.');
-        error.statusCode = 409;
+      const overlap = await hasOverlap(court_id, start, end, session);
+      if (overlap) {
+        const error = new Error('Khung giờ này đã có người đặt. Vui lòng chọn khung giờ khác.');
+        error.statusCode = HTTP_STATUS.CONFLICT;
         throw error;
       }
 
-      const groupId = new mongoose.Types.ObjectId();
-      const created = [];
-      for (const cid of chosenIds) {
-        const courtDoc = venueCourts.find((c) => c._id.toString() === cid);
-        const price = calculatePrice(courtDoc, start, end);
-        const depAmount = Math.round(price * calculatedDepositRate);
-        const recs = await Booking.create(
-          [
-            {
-              user_id: userId,
-              court_id: cid,
-              venue_id: court.venue_id,
-              start_time: start,
-              end_time: end,
-              total_price: price,
-              deposit_rate: calculatedDepositRate,
-              deposit_amount: depAmount,
-              payment_method: payment_method || 'cash',
-              note,
-              status: 'pending',
-              group_id: groupId,
-            },
-          ],
-          { session }
-        );
-        created.push(recs[0]);
-      }
+      const total_price = calculatePrice(court, start, end);
+      const deposit_amount = Math.round(total_price * calculatedDepositRate);
 
+      const created = await Booking.create(
+        [
+          {
+            user_id: userId,
+            court_id,
+            venue_id: court.venue_id,
+            start_time: start,
+            end_time: end,
+            total_price,
+            deposit_rate: calculatedDepositRate,
+            deposit_amount,
+            payment_method: payment_method || PAYMENT_METHODS.CASH,
+            note,
+            status: BOOKING_STATUS.PENDING,
+          },
+        ],
+        sessionOpt
+      );
       createdBooking = created[0];
+      totalGroupPrice = total_price;
+      totalDepositAmount = deposit_amount;
+      return;
+    }
+
+    // Đặt nhiều sân liên tiếp (group_id)
+    const venueCourts = await Court.find({ venue_id: court.venue_id, isActive: true }).sort({ name: 1 }).session(session || null);
+    const courtIds = venueCourts.map((c) => c._id.toString());
+    const startIndex = courtIds.indexOf(court_id.toString());
+    let chosenIds = [];
+
+    const allAvailable = async (ids) => {
+      const conflict = await Booking.exists({
+        court_id: { $in: ids },
+        status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
+        start_time: { $lt: end },
+        end_time: { $gt: start },
+      }).session(session || null);
+      return !conflict;
+    };
+
+    if (startIndex !== -1) {
+      if (startIndex + count <= courtIds.length) {
+        const candidate = courtIds.slice(startIndex, startIndex + count);
+        if (await allAvailable(candidate)) chosenIds = candidate;
+      }
+      if (!chosenIds.length && startIndex - count + 1 >= 0) {
+        const candidate = courtIds.slice(startIndex - count + 1, startIndex + 1);
+        if (await allAvailable(candidate)) chosenIds = candidate;
+      }
+    }
+
+    if (!chosenIds.length) {
+      for (let i = 0; i + count <= courtIds.length; i += 1) {
+        const candidate = courtIds.slice(i, i + count);
+        if (await allAvailable(candidate)) {
+          chosenIds = candidate;
+          break;
+        }
+      }
+    }
+
+    if (!chosenIds.length) {
+      const available = [];
+      for (const cid of courtIds) {
+        if (await hasOverlap(cid, start, end, session)) continue;
+        available.push(cid);
+        if (available.length === count) break;
+      }
+      chosenIds = available;
+    }
+
+    if (!chosenIds.length || chosenIds.length < count) {
+      const error = new Error('Không tìm đủ sân trống cho số lượng yêu cầu. Vui lòng chọn khung giờ khác hoặc giảm số lượng.');
+      error.statusCode = HTTP_STATUS.CONFLICT;
+      throw error;
+    }
+
+    // Khóa ghi tất cả các sân được chọn trong Transaction để chống Write Skew
+    await Court.updateMany({ _id: { $in: chosenIds } }, { $inc: { lockVersion: 1 } }, sessionOpt);
+    if (!(await allAvailable(chosenIds))) {
+      const error = new Error('Một trong các sân vừa có người đặt. Vui lòng thử lại.');
+      error.statusCode = HTTP_STATUS.CONFLICT;
+      throw error;
+    }
+
+    const groupId = new mongoose.Types.ObjectId();
+    totalGroupPrice = 0;
+    totalDepositAmount = 0;
+
+    const docsToInsert = chosenIds.map((cid) => {
+      const courtDoc = venueCourts.find((c) => c._id.toString() === cid);
+      const price = calculatePrice(courtDoc, start, end);
+      const depAmount = Math.round(price * calculatedDepositRate);
+      totalGroupPrice += price;
+      totalDepositAmount += depAmount;
+      return {
+        user_id: userId,
+        court_id: cid,
+        venue_id: court.venue_id,
+        start_time: start,
+        end_time: end,
+        total_price: price,
+        deposit_rate: calculatedDepositRate,
+        deposit_amount: depAmount,
+        payment_method: payment_method || PAYMENT_METHODS.CASH,
+        note,
+        status: BOOKING_STATUS.PENDING,
+        group_id: groupId,
+      };
     });
+
+    const created = await Booking.insertMany(docsToInsert, sessionOpt);
+    createdBooking = created[0];
+  };
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await executeBookingCore(session);
+    });
+  } catch (txErr) {
+    const isStandaloneMongo =
+      txErr?.code === 20 ||
+      String(txErr?.message || '').includes('Transaction numbers are only allowed on a replica set');
+    if (isStandaloneMongo) {
+      await executeBookingCore(null);
+    } else {
+      throw txErr;
+    }
   } finally {
     await session.endSession();
   }
 
-  // Tự động tạo thông báo gửi cho Chủ sân (Owner)
+  // Tự động tạo thông báo chuẩn Schema gửi cho Chủ sân (Owner)
   try {
-    const venue = await Venue.findById(createdBooking.venue_id).select('owner_id name');
-    const customer = await User.findById(userId).select('name');
+    const customer = await User.findById(userId).select('name').lean();
     if (venue && venue.owner_id) {
       await notificationService.createNotification({
-        recipient_id: venue.owner_id,
-        sender_id: userId,
-        type: 'booking_new',
+        user_id: venue.owner_id,
+        type: 'BOOKING_CREATED',
         title: 'Khách hàng đặt sân mới',
-        content: `Khách hàng ${customer?.name || 'Người chơi'} vừa tạo đơn đặt sân mới tại ${venue.name}`,
-        link: '/dashboard',
-        data: { booking_id: createdBooking._id },
+        message: `Khách hàng ${customer?.name || 'Người chơi'} vừa tạo đơn đặt sân mới tại ${venue.name}.`,
+        targetId: createdBooking._id,
+        targetUrl: '/dashboard',
+        actorId: userId,
+        actorName: customer?.name || 'Người chơi',
+        metadata: {
+          bookingId: createdBooking._id,
+          venueId: venue._id,
+          count: Number(count) || 1,
+        },
       });
     }
   } catch (err) {
-    console.error('Lỗi tạo thông báo đặt sân:', err);
+    console.error('Lỗi tạo thông báo đặt sân:', err.message);
   }
 
   const resultBooking = createdBooking.toObject ? createdBooking.toObject() : { ...createdBooking };
+  resultBooking.total_group_price = totalGroupPrice;
+  resultBooking.total_deposit_amount = totalDepositAmount;
 
-  // Nếu chọn VNPay thì sinh paymentUrl
-  if (payment_method === 'vnpay') {
-    const amount = resultBooking.deposit_amount || Math.round(resultBooking.total_price * calculatedDepositRate);
+  // Nếu chọn VNPay thì sinh paymentUrl trên tổng tiền cọc của toàn bộ đơn/nhóm sân
+  if (payment_method === PAYMENT_METHODS.VNPAY) {
+    const amount = totalDepositAmount || resultBooking.deposit_amount || Math.round(resultBooking.total_price * calculatedDepositRate);
     const { paymentUrl, txnRef } = vnpayService.createPaymentUrl({
       bookingId: resultBooking._id.toString(),
       amount,
@@ -299,25 +347,24 @@ const createBooking = async (userId, { court_id, start_time, end_time, payment_m
 };
 
 const getBookingsByUser = async (userId) => {
-  // Fetch bookings as documents so we can auto-update statuses if needed
-  const docs = await Booking.find({ user_id: userId }).populate('court_id', 'name').populate('venue_id', 'name province').sort({ start_time: -1 });
-
   const now = new Date();
-  // Auto-mark completed when end_time passed for confirmed bookings
-  for (const doc of docs) {
-    if (doc.status === 'confirmed' && doc.end_time && new Date(doc.end_time) < now) {
-      doc.status = 'completed';
-      try {
-        await doc.save();
-      } catch (e) {
-        // ignore save errors, continue
-        console.warn('Failed to update booking to completed:', doc._id, e.message);
-      }
-    }
-  }
 
-  // Convert to plain objects for grouping
-  const raw = docs.map((d) => (typeof d.toObject === 'function' ? d.toObject() : d));
+  // Tự động hoàn tất các đơn đã xác nhận, đã qua giờ kết thúc VÀ đã thanh toán / được chủ sân xác nhận (Batch update tránh N+1)
+  await Booking.updateMany(
+    {
+      user_id: userId,
+      status: BOOKING_STATUS.CONFIRMED,
+      end_time: { $lt: now },
+      $or: [{ paid: true }, { owner_confirmed_completed: true }],
+    },
+    { $set: { status: BOOKING_STATUS.COMPLETED } }
+  );
+
+  const raw = await Booking.find({ user_id: userId })
+    .populate('court_id', 'name')
+    .populate('venue_id', 'name province')
+    .sort({ start_time: -1 })
+    .lean();
 
   const groups = {};
   for (const b of raw) {
@@ -330,22 +377,28 @@ const getBookingsByUser = async (userId) => {
         start_time: b.start_time,
         end_time: b.end_time,
         status: b.status,
-        total_price: 0, // Khởi tạo 0 để cộng dồn đúng giá của từng sân, không bị duplicate
+        payment_method: b.payment_method,
+        paid: Boolean(b.paid),
+        deposit_paid: Boolean(b.deposit_paid),
+        deposit_rate: b.deposit_rate || 0,
+        deposit_amount: 0,
+        total_price: 0,
         courts: [],
         bookings: [],
       };
     }
     groups[key].courts.push({ _id: b.court_id?._id || b.court_id, name: b.court_id?.name || '' });
-    groups[key].bookings.push({ 
-      _id: b._id, 
-      court_id: b.court_id?._id || b.court_id, 
+    groups[key].bookings.push({
+      _id: b._id,
+      court_id: b.court_id?._id || b.court_id,
       court_name: b.court_id?.name || '',
       price: Number(b.total_price) || 0,
-      status: b.status, 
+      deposit_amount: Number(b.deposit_amount) || 0,
+      deposit_paid: Boolean(b.deposit_paid),
+      status: b.status,
       cancel_reason: b.cancel_reason || '',
       owner_confirmed_completed: b.owner_confirmed_completed || false,
     });
-    // normalize status: prefer pending > confirmed > completed > cancelled (keep most urgent state)
     if (groups[key].status !== b.status) {
       const order = { pending: 1, confirmed: 2, completed: 3, cancelled: 4 };
       const currentRank = order[groups[key].status] ?? 99;
@@ -355,27 +408,42 @@ const getBookingsByUser = async (userId) => {
       }
     }
     groups[key].total_price += Number(b.total_price) || 0;
+    groups[key].deposit_amount += Number(b.deposit_amount) || 0;
+    if (b.deposit_paid) groups[key].deposit_paid = true;
+    if (b.paid) groups[key].paid = true;
   }
 
-  // Convert to array sorted by start_time desc
   const arr = Object.values(groups).sort((a, b) => new Date(b.start_time) - new Date(a.start_time));
-  // Determine whether user can rate each group's venue (đã chơi xong và chưa đánh giá)
-  for (const g of arr) {
-    try {
-      const isPlayed =
-        g.status === 'completed' ||
-        (Array.isArray(g.bookings) && g.bookings.some((b) => b.owner_confirmed_completed || b.status === 'completed'));
 
-      if (isPlayed && g.venue && g.venue._id) {
-        const exists = await Rating.exists({ user_id: userId, venue_id: g.venue._id, status: { $in: ['pending', 'approved'] } });
-        g.canRate = !exists;
-      } else {
-        g.canRate = false;
-      }
-    } catch (e) {
-      g.canRate = false;
-    }
+  // Batch kiểm tra các sân đã đánh giá (tránh N+1 query trong vòng lặp)
+  const playedVenueIds = [
+    ...new Set(
+      arr
+        .filter((g) => g.venue?._id && (g.status === BOOKING_STATUS.COMPLETED || g.bookings.some((b) => b.owner_confirmed_completed || b.status === BOOKING_STATUS.COMPLETED)))
+        .map((g) => String(g.venue._id))
+    ),
+  ];
+
+  const existingRatings = playedVenueIds.length
+    ? await Rating.find({
+        user_id: userId,
+        venue_id: { $in: playedVenueIds },
+        status: { $in: ['pending', 'approved'] },
+      })
+        .select('venue_id')
+        .lean()
+    : [];
+
+  const ratedVenueSet = new Set(existingRatings.map((r) => String(r.venue_id)));
+
+  for (const g of arr) {
+    const isPlayed =
+      g.status === BOOKING_STATUS.COMPLETED ||
+      (Array.isArray(g.bookings) && g.bookings.some((b) => b.owner_confirmed_completed || b.status === BOOKING_STATUS.COMPLETED));
+
+    g.canRate = Boolean(isPlayed && g.venue?._id && !ratedVenueSet.has(String(g.venue._id)));
   }
+
   return arr;
 };
 
@@ -413,7 +481,12 @@ const cancelBookingByUser = async (bookingId, userId, reason) => {
   }
   if (!['pending', 'confirmed'].includes(booking.status)) {
     const error = new Error('Không thể hủy đơn ở trạng thái hiện tại');
-    error.statusCode = 400;
+    error.statusCode = HTTP_STATUS.BAD_REQUEST;
+    throw error;
+  }
+  if (new Date(booking.start_time) <= new Date()) {
+    const error = new Error('Không thể hủy đơn khi khung giờ chơi đã bắt đầu hoặc đã qua');
+    error.statusCode = HTTP_STATUS.BAD_REQUEST;
     throw error;
   }
 
@@ -618,9 +691,19 @@ const settleCommissionToSystem = async (ownerId, { venueId, bookingIds } = {}) =
     return { settledCount: 0, totalCommission: 0, message: 'Không tìm thấy cơ sở sân nào.' };
   }
 
+  // Bảo mật chống IDOR: Kiểm tra venueId truyền lên bắt buộc phải thuộc quyền sở hữu của ownerId
+  if (venueId) {
+    const ownsVenue = venueIds.some((id) => id.toString() === venueId.toString());
+    if (!ownsVenue) {
+      const error = new Error('Bạn không có quyền đối soát hoa hồng cho cơ sở sân này');
+      error.statusCode = HTTP_STATUS.FORBIDDEN;
+      throw error;
+    }
+  }
+
   const query = {
     venue_id: venueId ? venueId : { $in: venueIds },
-    status: { $in: ['confirmed', 'completed'] },
+    status: { $in: [BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED] },
     commission_paid_to_system: { $ne: true },
   };
 
@@ -636,17 +719,28 @@ const settleCommissionToSystem = async (ownerId, { venueId, bookingIds } = {}) =
   let totalCommission = 0;
   const now = new Date();
 
-  for (const b of bookingsToSettle) {
+  const bulkOps = bookingsToSettle.map((b) => {
     const commission = Math.round(Number(b.total_price || 0) * 0.05);
     totalCommission += commission;
+    return {
+      updateOne: {
+        filter: { _id: b._id },
+        update: {
+          $set: {
+            commission_amount: commission,
+            commission_paid_to_system: true,
+            commission_paid_at: now,
+            owner_confirmed_completed: true,
+            paid: true,
+            status: BOOKING_STATUS.COMPLETED,
+          },
+        },
+      },
+    };
+  });
 
-    b.commission_amount = commission;
-    b.commission_paid_to_system = true;
-    b.commission_paid_at = now;
-    b.owner_confirmed_completed = true;
-    b.paid = true;
-    b.status = 'completed'; // Tự động hoàn tất!
-    await b.save();
+  if (bulkOps.length > 0) {
+    await Booking.bulkWrite(bulkOps);
   }
 
   // Tạo thông báo gửi đến Admin: Đã nhận hoa hồng từ sân ... tỉnh ...
@@ -757,6 +851,8 @@ const getOwnerRevenueReport = async (ownerId) => {
 };
 
 module.exports = {
+  hasOverlap,
+  calculatePrice,
   getAvailability,
   createBooking,
   getBookingsByUser,

@@ -47,8 +47,14 @@ const getUnreadNotifications = async (req, res, next) => {
 const markAsRead = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const isAdmin = req.user.role === 'admin';
 
-    const notification = await notificationService.markAsRead(id);
+    const notification = await notificationService.markAsRead(id, req.user._id, isAdmin);
+    if (!notification) {
+      const error = new Error('Không tìm thấy thông báo hoặc bạn không có quyền truy cập');
+      error.statusCode = 404;
+      throw error;
+    }
 
     res.status(200).json({
       success: true,
@@ -99,11 +105,12 @@ const countUnread = async (req, res, next) => {
 const deleteNotification = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const isAdmin = req.user.role === 'admin';
 
-    const notification = await notificationService.deleteNotification(id);
+    const notification = await notificationService.deleteNotification(id, req.user._id, isAdmin);
 
     if (!notification) {
-      const error = new Error('Không tìm thấy thông báo');
+      const error = new Error('Không tìm thấy thông báo hoặc bạn không có quyền xóa');
       error.statusCode = 404;
       throw error;
     }

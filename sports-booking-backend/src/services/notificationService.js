@@ -7,6 +7,8 @@ const setIO = (ioInstance) => {
   io = ioInstance;
 };
 
+const getIO = () => io;
+
 // Tạo notification và emit realtime
 const createNotification = async (data) => {
   try {
@@ -96,11 +98,12 @@ const getUnreadNotifications = async (userId, isAdmin = false) => {
   }
 };
 
-// Đánh dấu notification đã đọc
-const markAsRead = async (notificationId) => {
+// Đánh dấu notification đã đọc (có kiểm tra quyền sở hữu chống IDOR)
+const markAsRead = async (notificationId, userId, isAdmin = false) => {
   try {
-    const notification = await Notification.findByIdAndUpdate(
-      notificationId,
+    const filter = { _id: notificationId, ...buildUserFilter(userId, isAdmin) };
+    const notification = await Notification.findOneAndUpdate(
+      filter,
       { isRead: true },
       { new: true }
     );
@@ -136,10 +139,11 @@ const countUnreadNotifications = async (userId, isAdmin = false) => {
   }
 };
 
-// Xóa notification
-const deleteNotification = async (notificationId) => {
+// Xóa notification (có kiểm tra quyền sở hữu chống IDOR)
+const deleteNotification = async (notificationId, userId, isAdmin = false) => {
   try {
-    const notification = await Notification.findByIdAndDelete(notificationId);
+    const filter = { _id: notificationId, ...buildUserFilter(userId, isAdmin) };
+    const notification = await Notification.findOneAndDelete(filter);
     return notification;
   } catch (error) {
     console.error('Error deleting notification:', error);
@@ -177,6 +181,7 @@ const markAdminNotificationsAsReadByTarget = async (targetIds) => {
 
 module.exports = {
   setIO,
+  getIO,
   createNotification,
   getNotifications,
   getUnreadNotifications,
