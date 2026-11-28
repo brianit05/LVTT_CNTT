@@ -1,0 +1,211 @@
+const { validationResult } = require('express-validator');
+const postService = require('../services/postService');
+const commentService = require('../services/commentService');
+const notificationService = require('../services/notificationService');
+
+// @route   POST /api/posts
+// @access  Private
+const createPost = async (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
+
+  try {
+    const post = await postService.createPost(req.user._id, req.body);
+
+    // Tạo notification cho admin về bài đăng mới chờ duyệt
+    await notificationService.createNotification({
+      type: 'NEW_POST',
+      title: 'Bài đăng mới chờ duyệt',
+      message: `Người dùng ${req.user.name} vừa tạo bài đăng: "${post.title}"`,
+      targetId: post._id,
+      targetUrl: `/admin/posts/${post._id}`,
+      actorId: req.user._id,
+      actorName: req.user.name,
+      metadata: {
+        postId: post._id,
+        postTitle: post.title,
+        userId: req.user._id,
+        sport_type: post.sport_type,
+      },
+    });
+
+    res.status(201).json({ success: true, message: 'Đăng bài thành công', data: { post } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   GET /api/posts
+// @access  Public (với optional token để lấy myJoinStatus)
+const listPosts = async (req, res, next) => {
+  try {
+    const { sport_type, status, keyword, region, province, page, limit } = req.query;
+    const result = await postService.listPosts({
+      sport_type,
+      status,
+      keyword,
+      region,
+      province,
+      page,
+      limit,
+      currentUserId: req.user?._id || null,
+    });
+    res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   GET /api/posts/:id
+// @access  Public
+const getPost = async (req, res, next) => {
+  try {
+    const post = await postService.getPostById(req.params.id);
+    res.status(200).json({ success: true, data: { post } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   PUT /api/posts/:id
+// @access  Private (chủ bài đăng)
+const updatePost = async (req, res, next) => {
+  try {
+    const post = await postService.getPostById(req.params.id);
+    const updated = await postService.updatePost(post, req.user._id, req.body);
+    res.status(200).json({ success: true, message: 'Cập nhật bài đăng thành công', data: { post: updated } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   DELETE /api/posts/:id
+// @access  Private (chủ bài đăng hoặc admin)
+const deletePost = async (req, res, next) => {
+  try {
+    const post = await postService.getPostById(req.params.id);
+    await postService.deletePost(post, req.user._id, req.user.role === 'admin');
+    res.status(200).json({ success: true, message: 'Đã xóa bài đăng' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   POST /api/posts/:id/comments
+// @access  Private
+const addComment = async (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
+
+  try {
+    const comment = await commentService.addComment(req.params.id, req.user._id, req.body.content);
+    res.status(201).json({ success: true, message: 'Đã thêm bình luận', data: { comment } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   GET /api/posts/:id/comments
+// @access  Public
+const listComments = async (req, res, next) => {
+  try {
+    const comments = await commentService.listCommentsByPost(req.params.id);
+    res.status(200).json({ success: true, data: { comments } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   DELETE /api/posts/comments/:commentId
+// @access  Private (chủ bình luận hoặc admin)
+const deleteComment = async (req, res, next) => {
+  try {
+    await commentService.deleteComment(req.params.commentId, req.user._id, req.user.role === 'admin');
+    res.status(200).json({ success: true, message: 'Đã xóa bình luận' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const requestJoin = async (req, res, next) => {
+  try {
+    const request = await postService.requestJoin(req.params.id, req.user._id);
+    const post = await postService.getPostById(req.params.id);
+
+    // Tạo notification gửi cho Chủ bài đăng
+    if (post && post.user_id && post.user_id._id) {
+      await notificationService.createNotification({
+        user_id: post.user_id._id,
+        type: 'POST_JOIN_REQUEST',
+        title: 'Yêu cầu tham gia trận đấu',
+        message: `${req.user.name} vừa gửi yêu cầu tham gia bài đăng: "${post.title}"`,
+        targetId: post._id,
+        targetUrl: `/community?post=${post._id}`,
+        actorId: req.user._id,
+        actorName: req.user.name,
+        metadata: {
+          postId: post._id,
+          postTitle: post.title,
+          requesterId: req.user._id,
+          requesterName: req.user.name,
+        },
+      });
+    }
+
+    res.status(201).json({ success: true, message: 'Đã gửi yêu cầu tham gia', data: { request } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getJoinRequests = async (req, res, next) => {
+  try {
+    const requests = await postService.getJoinRequests(req.params.id, req.user._id);
+    res.status(200).json({ success: true, data: { requests } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const reviewJoinRequest = async (req, res, next) => {
+  try {
+    const { status, reason } = req.body;
+    const request = await postService.reviewJoinRequest(req.params.id, req.params.requestId, req.user._id, status, reason);
+    const post = await postService.getPostById(req.params.id);
+
+    // Tạo notification gửi cho Người xin tham gia
+    if (request && request.user_id) {
+      const isAccepted = status === 'accepted';
+      let notifMessage = isAccepted
+        ? `Bạn đã được ${req.user.name} duyệt tham gia trận đấu: "${post.title}"`
+        : `Yêu cầu tham gia bài đăng "${post.title}" của bạn đã bị từ chối.${reason ? ` Lý do: ${reason}` : ''}`;
+
+      await notificationService.createNotification({
+        user_id: request.user_id,
+        type: isAccepted ? 'POST_JOIN_ACCEPTED' : 'POST_JOIN_REJECTED',
+        title: isAccepted ? 'Yêu cầu tham gia đã được duyệt' : 'Yêu cầu tham gia bị từ chối',
+        message: notifMessage,
+        targetId: post._id,
+        targetUrl: `/community?post=${post._id}`,
+        actorId: req.user._id,
+        actorName: req.user.name,
+        metadata: {
+          postId: post._id,
+          postTitle: post.title,
+          status,
+          reason: reason || '',
+        },
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: status === 'accepted' ? 'Đã duyệt thành viên tham gia' : 'Đã từ chối yêu cầu tham gia',
+      data: { request },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = { createPost, listPosts, getPost, updatePost, deletePost, addComment, listComments, deleteComment, requestJoin, getJoinRequests, reviewJoinRequest };

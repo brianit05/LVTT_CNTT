@@ -1,0 +1,71 @@
+﻿{
+  "info": {
+    "_postman_id": "playnex-api-2026",
+    "name": "PlayNEX API Collection (Graduation Thesis)",
+    "description": "Tập hợp các API Endpoints hoàn chỉnh của hệ thống Đặt sân Thể thao PlayNEX",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Authentication & User",
+      "item": [
+        {
+          "name": "Register Account",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nguyen Van A\",\n  \"email\": \"nguyenvana@gmail.com\",\n  \"password\": \"Password123!\",\n  \"phone\": \"0901234567\",\n  \"role\": \"player\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/auth/register", "host": ["{{base_url}}"], "path": ["api", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@playnex.vn\",\n  \"password\": \"Password123!\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/auth/login", "host": ["{{base_url}}"], "path": ["api", "auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Venues & Courts",
+      "item": [
+        {
+          "name": "Get Venues List",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{base_url}}/api/venues", "host": ["{{base_url}}"], "path": ["api", "venues"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "Create Booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"court_id\": \"66e4a2b9f1d2e34567890abc\",\n  \"start_time\": \"2026-09-25T18:00:00.000Z\",\n  \"end_time\": \"2026-09-25T19:30:00.000Z\",\n  \"payment_method\": \"cash\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/bookings", "host": ["{{base_url}}"], "path": ["api", "bookings"] }
+          }
+        }
+      ]
+    }
+  ]
+}

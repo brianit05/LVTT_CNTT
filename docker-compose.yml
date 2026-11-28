@@ -1,0 +1,44 @@
+﻿version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: playnex-mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=sports_booking
+
+  backend:
+    build:
+      context: ./sports-booking-backend
+      dockerfile: Dockerfile
+    container_name: playnex-backend
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - MONGO_URI=mongodb://mongodb:27017/sports_booking
+      - JWT_SECRET=playnex_secret_jwt_key_2026_graduation_thesis
+      - CLIENT_URL=http://localhost:3000
+      - NODE_ENV=development
+    depends_on:
+      - mongodb
+
+  frontend:
+    build:
+      context: ./sports-booking-frontend
+      dockerfile: Dockerfile
+    container_name: playnex-frontend
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  mongo_data:
