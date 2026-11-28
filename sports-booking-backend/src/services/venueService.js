@@ -5,7 +5,29 @@ const Booking = require('../models/Booking');
 const Rating = require('../models/Rating');
 const OwnerRequest = require('../models/OwnerRequest');
 const { generateUniqueSlug } = require('../utils/slugify');
+const { calculateHaversineDistanceKm, resolveVenueCoordinates } = require('../utils/geoService');
 const { BOOKING_STATUS, HTTP_STATUS } = require('../constants');
+
+const enrichVenueWithGeo = (venueDoc, userLat, userLng) => {
+  const obj = typeof venueDoc.toObject === 'function' ? venueDoc.toObject() : { ...venueDoc };
+  const coordinates = resolveVenueCoordinates(obj);
+  obj.coordinates = coordinates;
+
+  const hasUserCoords =
+    userLat !== undefined &&
+    userLat !== null &&
+    userLat !== '' &&
+    userLng !== undefined &&
+    userLng !== null &&
+    userLng !== '';
+
+  if (hasUserCoords) {
+    obj.distanceKm = calculateHaversineDistanceKm(userLat, userLng, coordinates.lat, coordinates.lng);
+  } else {
+    obj.distanceKm = null;
+  }
+  return obj;
+};
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -13,7 +35,20 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * Tạo Venue mới. Luôn khởi tạo status='pending' — chờ Admin duyệt trước khi
  * hiển thị công khai (theo đúng quy trình kiểm duyệt trong đặc tả).
  */
-const createVenue = async (ownerId, data) => {
+const createVenue = async (ownerOrId, data) => {
+  const User = require('../models/User');
+  const ownerDoc =
+    ownerOrId && typeof ownerOrId === 'object' && ownerOrId.role
+      ? ownerOrId
+      : await User.findById(ownerOrId).select('role isActive name');
+
+  if (!ownerDoc || !ownerDoc.isActive || ownerDoc.role !== 'owner') {
+    const err = new Error('Chỉ tài khoản đã được duyệt làm Chủ sân mới được phép đăng ký cơ sở sân mới.');
+    err.statusCode = HTTP_STATUS.FORBIDDEN;
+    throw err;
+  }
+
+  const ownerId = ownerDoc._id;
   const existingPendingVenue = await Venue.exists({
     owner_id: ownerId,
     name: data.name,
@@ -25,8 +60,25 @@ const createVenue = async (ownerId, data) => {
     throw error;
   }
 
-  const venue = await Venue.create({ ...data, court_count: Number(data.court_count || 1), owner_id: ownerId, status: 'pending' });
+  const venue = await Venue.create({
+    ...data,
+    court_count: Number(data.court_count || 1),
+    owner_id: ownerId,
+    status: 'pending',
+  });
   await ensureCourts(venue);
+
+  // Tự động tạo bản ghi OwnerRequest gắn liền với cơ sở mới để đảm bảo tính nguyên tử trên bảng duyệt Admin
+  const request = await OwnerRequest.create({
+    user_id: ownerId,
+    type: 'venue_registration',
+    title: 'Đăng ký sân mới',
+    description: `Đăng ký sân: ${venue.name}`,
+    payload: { venueId: venue._id },
+    status: 'pending',
+  });
+
+  venue._createdRequest = request;
   return venue;
 };
 
@@ -49,8 +101,20 @@ const ensureCourts = async (venue) => {
  * lọc theo môn thể thao cụ thể sẽ nằm ở tầng Court/API tìm kiếm nâng cao sau này),
  * region, province, keyword (tên/địa chỉ), minPrice/maxPrice (qua defaultPricePerHour của Court).
  */
-const searchVenues = async ({ area, keyword, sport, region, province, page = 1, limit = 100 }) => {
-  const query = { status: 'approved' };
+const searchVenues = async ({
+  area,
+  keyword,
+  sport,
+  region,
+  province,
+  lat,
+  lng,
+  maxDistanceKm,
+  sortByDistance,
+  page = 1,
+  limit = 100,
+}) => {
+  const query = { status: 'approved', isArchived: { $ne: true } };
 
   if (area) query.detailed_address = { $regex: new RegExp(escapeRegex(area), 'i') };
   if (region && region !== 'Tất cả') query.region = { $regex: new RegExp(escapeRegex(region), 'i') };
@@ -68,6 +132,37 @@ const searchVenues = async ({ area, keyword, sport, region, province, page = 1, 
     ];
   }
 
+  const hasGeoFilter =
+    lat !== undefined && lat !== '' && lng !== undefined && lng !== '' && (maxDistanceKm || sortByDistance === 'true' || sortByDistance === true);
+
+  if (hasGeoFilter) {
+    const allMatched = await Venue.find(query).select('-business_license_url').sort({ createdAt: -1 });
+    let enriched = allMatched.map((v) => enrichVenueWithGeo(v, lat, lng));
+
+    if (maxDistanceKm && !Number.isNaN(Number(maxDistanceKm)) && Number(maxDistanceKm) > 0) {
+      const maxDist = Number(maxDistanceKm);
+      enriched = enriched.filter((v) => v.distanceKm !== null && v.distanceKm <= maxDist);
+    }
+
+    if (sortByDistance === 'true' || sortByDistance === true) {
+      enriched.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    }
+
+    const totalFiltered = enriched.length;
+    const skip = (Number(page) - 1) * Number(limit);
+    const paged = enriched.slice(skip, skip + Number(limit));
+
+    return {
+      venues: paged,
+      pagination: {
+        total: totalFiltered,
+        page: Number(page),
+        limit: Number(limit),
+        totalPages: Math.ceil(totalFiltered / Number(limit)) || 1,
+      },
+    };
+  }
+
   const skip = (Number(page) - 1) * Number(limit);
 
   const [venues, total] = await Promise.all([
@@ -75,8 +170,10 @@ const searchVenues = async ({ area, keyword, sport, region, province, page = 1, 
     Venue.countDocuments(query),
   ]);
 
+  const enrichedVenues = venues.map((v) => enrichVenueWithGeo(v, lat, lng));
+
   return {
-    venues,
+    venues: enrichedVenues,
     pagination: { total, page: Number(page), limit: Number(limit), totalPages: Math.ceil(total / limit) },
   };
 };
@@ -137,12 +234,21 @@ const getVenuesByOwner = async (ownerId, { includeLicense = false } = {}) => {
  * đưa status về 'pending' để admin duyệt lại — ở đây giữ đơn giản, không tự reset status.
  */
 const updateVenue = async (venue, updates) => {
+  const legalIdentityFields = ['name', 'detailed_address', 'region', 'province', 'business_license_url'];
+  const wasApproved = venue.status === 'approved';
+  const changedLegalFields = legalIdentityFields.filter((field) => {
+    if (updates[field] === undefined) return false;
+    return String(updates[field] || '').trim() !== String(venue[field] || '').trim();
+  });
+
   const allowedFields = [
     'name',
     'description',
     'detailed_address',
     'region',
     'province',
+    'latitude',
+    'longitude',
     'images',
     'business_license_url',
     'price_per_hour',
@@ -150,23 +256,52 @@ const updateVenue = async (venue, updates) => {
     'quick_updates',
     'sports',
     'amenities',
+    'open_time',
+    'close_time',
+    'isArchived',
   ];
   allowedFields.forEach((field) => {
     if (updates[field] !== undefined) venue[field] = updates[field];
   });
+
+  if (wasApproved && changedLegalFields.length > 0) {
+    venue.status = 'pending';
+  }
+
   await venue.save();
   await ensureCourts(venue);
+
+  if (wasApproved && changedLegalFields.length > 0) {
+    const existingPendingReq = await OwnerRequest.findOne({
+      user_id: venue.owner_id,
+      type: 'venue_registration',
+      'payload.venueId': venue._id,
+      status: 'pending',
+    });
+    const reApprovalRequest =
+      existingPendingReq ||
+      (await OwnerRequest.create({
+        user_id: venue.owner_id,
+        type: 'venue_registration',
+        title: 'Hậu kiểm thay đổi pháp lý/địa điểm cơ sở',
+        description: `Cơ sở "${venue.name}" thay đổi trường cốt lõi (${changedLegalFields.join(', ')}) cần Admin hậu kiểm lại.`,
+        payload: { venueId: venue._id },
+        status: 'pending',
+      }));
+    venue._reApprovalRequest = reApprovalRequest;
+  }
+
   return venue;
 };
 
 const deleteVenue = async (venue) => {
-  const activeBooking = await Booking.exists({
+  const hasAnyBooking = await Booking.exists({
     venue_id: venue._id,
-    status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
-    end_time: { $gt: new Date() },
   });
-  if (activeBooking) {
-    const error = new Error('Không thể xóa cơ sở sân đang có lịch đặt sân sắp tới chưa hoàn tất');
+  if (hasAnyBooking) {
+    const error = new Error(
+      'Không thể xóa cứng cơ sở sân đã có đơn đặt lịch hoặc lịch sử kế toán. Vui lòng chuyển cơ sở sang chế độ "Tạm ngưng hoạt động" để bảo toàn dữ liệu đối soát.'
+    );
     error.statusCode = HTTP_STATUS.CONFLICT;
     throw error;
   }

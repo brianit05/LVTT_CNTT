@@ -479,6 +479,57 @@
           }
         }
       ]
+    },
+    {
+      "name": "08. Advanced Features: QR E-Ticket, Geospatial & Smart Recommendations",
+      "item": [
+        {
+          "name": "Bookings - Get Signed QR E-Ticket & Invoice (HMAC-SHA256)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/ticket"
+          }
+        },
+        {
+          "name": "Bookings - Owner Verify QR Ticket & Check-in Gate",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticketCode\": \"PNX-{{booking_id}}-A1B2C3D4E5F6\"\n}"
+            },
+            "url": "{{base_url}}/api/bookings/verify-checkin"
+          }
+        },
+        {
+          "name": "Recommendations - Smart Multi-Criteria Matchmaking Posts",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/recommendations/posts?limit=4"
+          }
+        },
+        {
+          "name": "Recommendations - Personalized Venues with Haversine GPS",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/recommendations/venues?lat=10.7769&lng=106.7009&limit=4"
+          }
+        },
+        {
+          "name": "Venues - Geospatial Search & Radius Filter (Haversine km)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/venues?lat=10.7769&lng=106.7009&maxDistanceKm=15&sortByDistance=true"
+          }
+        }
+      ]
     }
   ]
 }

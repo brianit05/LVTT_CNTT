@@ -60,6 +60,22 @@ function toggleSport(sportId) {
   }
 }
 
+const sportCodeToLabelMap = {
+  badminton: 'Cầu lông',
+  football: 'Bóng đá',
+  pickleball: 'Pickleball',
+  tennis: 'Tennis',
+  basketball: 'Bóng rổ',
+  volleyball: 'Bóng chuyền',
+}
+
+function normalizeInterestList(rawInterests = []) {
+  const mapped = (rawInterests || [])
+    .map((item) => sportCodeToLabelMap[String(item).toLowerCase().trim()] || String(item).trim())
+    .filter(Boolean)
+  return [...new Set(mapped)]
+}
+
 async function loadProfile() {
   loading.value = true
   errorMsg.value = ''
@@ -72,7 +88,7 @@ async function loadProfile() {
     form.gender = user?.profile?.gender || 'prefer_not_to_say'
     form.phone = user?.profile?.phone || user?.phone || ''
     form.address = user?.profile?.address || ''
-    form.interests = (user?.profile?.interests || []).slice()
+    form.interests = normalizeInterestList(user?.profile?.interests || [])
     form.avatar = user?.profile?.avatar || user?.avatar || ''
     avatarPreview.value = form.avatar || ''
     avatarFile.value = null

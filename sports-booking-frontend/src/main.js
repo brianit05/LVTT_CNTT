@@ -72,7 +72,15 @@ import {
   faMoon,
   faHourglassStart,
   faBars,
-  faCity
+  faCity,
+  faQrcode,
+  faPrint,
+  faCopy,
+  faTicket,
+  faWandMagicSparkles,
+  faLocationCrosshairs,
+  faRoute,
+  faMapLocationDot
 } from '@fortawesome/free-solid-svg-icons'
 import App from './App.vue'
 import router from './router'
@@ -148,7 +156,15 @@ library.add(
   faFileLines,
   faCircleDot,
   faHourglassStart,
-  faCity
+  faCity,
+  faQrcode,
+  faPrint,
+  faCopy,
+  faTicket,
+  faWandMagicSparkles,
+  faLocationCrosshairs,
+  faRoute,
+  faMapLocationDot
 )
 
 const app = createApp(App)

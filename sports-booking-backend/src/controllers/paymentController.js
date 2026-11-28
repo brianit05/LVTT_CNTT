@@ -1,4 +1,5 @@
 const Booking = require('../models/Booking');
+const bookingService = require('../services/bookingService');
 const vnpayService = require('../services/vnpayService');
 const notificationService = require('../services/notificationService');
 const { BOOKING_STATUS, PAYMENT_METHODS, ROLES, HTTP_STATUS } = require('../constants');
@@ -195,6 +196,51 @@ const createVNPayPaymentUrl = async (req, res, next) => {
 };
 
 /**
+ * @route   POST /api/payment/create-commission-vnpay-url
+ * @access  Private (Owner)
+ */
+const createCommissionVNPayUrl = async (req, res, next) => {
+  try {
+    const report = await bookingService.getOwnerRevenueReport(req.user._id);
+    const unsettledCommission = Math.round(Number(report?.totals?.unsettledCommission || 0));
+    if (unsettledCommission <= 0) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        message: 'Hiện không có khoản hoa hồng nào cần quyết toán.',
+      });
+    }
+
+    const ipAddr =
+      req.headers['x-forwarded-for'] ||
+      req.connection?.remoteAddress ||
+      req.socket?.remoteAddress ||
+      '127.0.0.1';
+
+    const orderInfo = `Quyet toan hoa hong PlayNEX - Chu san #${String(req.user._id).slice(-6).toUpperCase()}`;
+    const { paymentUrl, txnRef } = vnpayService.createPaymentUrl({
+      bookingId: `COMM-${String(req.user._id)}`,
+      amount: unsettledCommission,
+      orderInfo,
+      ipAddr,
+      bankCode: req.body?.bank_code || '',
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Tạo liên kết quyết toán hoa hồng VNPay thành công',
+      data: {
+        paymentUrl,
+        txnRef,
+        amount: unsettledCommission,
+        orderInfo,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
  * @route   GET /api/payment/vnpay-return
  * @access  Public
  */
@@ -212,6 +258,34 @@ const handleVNPayReturn = async (req, res, next) => {
     }
 
     const { bookingId, isSuccess } = verifyResult;
+
+    // Luồng quyết toán hoa hồng sàn cho Chủ sân (mã giao dịch bắt đầu bằng COMM-<ownerId>)
+    if (String(bookingId || '').startsWith('COMM-')) {
+      const ownerId = String(bookingId).slice(5);
+      if (isSuccess) {
+        const settlement = await bookingService.settleCommissionToSystem(ownerId, {
+          verifiedAmount: verifyResult.amount,
+          transactionNo: verifyResult.transactionNo,
+        });
+        return res.status(HTTP_STATUS.OK).json({
+          success: true,
+          message: settlement.message || 'Quyết toán hoa hồng sàn qua VNPay thành công!',
+          data: {
+            ...verifyResult,
+            isCommissionSettlement: true,
+            settlement,
+          },
+        });
+      }
+      return res.status(HTTP_STATUS.OK).json({
+        success: false,
+        message: 'Giao dịch quyết toán hoa hồng qua VNPay không thành công hoặc đã bị hủy',
+        data: {
+          ...verifyResult,
+          isCommissionSettlement: true,
+        },
+      });
+    }
 
     const booking = await Booking.findById(bookingId).populate('court_id').populate('venue_id').populate('user_id');
     if (!booking) {
@@ -262,6 +336,19 @@ const handleVNPayIPN = async (req, res) => {
     }
 
     const { bookingId, isSuccess } = verifyResult;
+
+    if (String(bookingId || '').startsWith('COMM-')) {
+      const ownerId = String(bookingId).slice(5);
+      if (isSuccess) {
+        await bookingService.settleCommissionToSystem(ownerId, {
+          verifiedAmount: verifyResult.amount,
+          transactionNo: verifyResult.transactionNo,
+        });
+        return res.status(HTTP_STATUS.OK).json({ RspCode: '00', Message: 'Commission Confirm Success' });
+      }
+      return res.status(HTTP_STATUS.OK).json({ RspCode: '00', Message: 'Payment failed acknowledged' });
+    }
+
     const booking = await Booking.findById(bookingId).populate('court_id').populate('venue_id').populate('user_id');
 
     if (!booking) {
@@ -293,6 +380,7 @@ const handleVNPayIPN = async (req, res) => {
 
 module.exports = {
   createVNPayPaymentUrl,
+  createCommissionVNPayUrl,
   handleVNPayReturn,
   handleVNPayIPN,
 };

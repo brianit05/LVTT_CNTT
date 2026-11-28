@@ -1,7 +1,32 @@
 const Post = require('../models/Post');
 const PostParticipant = require('../models/PostParticipant');
 const Comment = require('../models/Comment');
+const systemSettingService = require('./systemSettingService');
 const { HTTP_STATUS } = require('../constants');
+
+const FLAGGED_KEYWORDS = [
+  'ca do',
+  'co bac',
+  'lua dao',
+  'kubet',
+  'rikvip',
+  'vay nong',
+  'ban do',
+  'casino',
+  'nha cai',
+];
+
+const normalizeSimple = (str = '') =>
+  String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+
+const containsFlaggedContent = (title = '', content = '') => {
+  const combined = normalizeSimple(`${title} ${content}`);
+  return FLAGGED_KEYWORDS.some((kw) => combined.includes(kw));
+};
 
 const createPost = async (userId, data) => {
   if (new Date(data.end_time) <= new Date(data.time)) {
@@ -13,7 +38,53 @@ const createPost = async (userId, data) => {
   if (!postData.venue_id || postData.venue_id === '' || postData.venue_id === 'null' || postData.venue_id === 'undefined') {
     delete postData.venue_id;
   }
-  const post = await Post.create({ ...postData, user_id: userId, status: 'open', publishStatus: 'pending' });
+
+  const settings = await systemSettingService.getPlatformSettings();
+  const isFlagged = containsFlaggedContent(postData.title, postData.content);
+  const initialPublishStatus = settings.autoApproveCleanPosts && !isFlagged ? 'approved' : 'pending';
+
+  const post = await Post.create({
+    ...postData,
+    user_id: userId,
+    status: 'open',
+    publishStatus: initialPublishStatus,
+  });
+  post._wasAutoApproved = initialPublishStatus === 'approved';
+  return post;
+};
+
+const reportPost = async (postId, userId, reason = '') => {
+  const post = await Post.findById(postId);
+  if (!post) {
+    const err = new Error('Không tìm thấy bài đăng');
+    err.statusCode = HTTP_STATUS.NOT_FOUND;
+    throw err;
+  }
+  if (String(post.user_id) === String(userId)) {
+    const err = new Error('Bạn không thể tự báo cáo bài viết của chính mình');
+    err.statusCode = HTTP_STATUS.BAD_REQUEST;
+    throw err;
+  }
+  const alreadyReported = (post.reports || []).some((r) => String(r.user_id) === String(userId));
+  if (alreadyReported) {
+    const err = new Error('Bạn đã gửi báo cáo cho bài đăng này trước đó');
+    err.statusCode = HTTP_STATUS.CONFLICT;
+    throw err;
+  }
+
+  post.reports.push({
+    user_id: userId,
+    reason: String(reason || 'Vi phạm quy tắc cộng đồng').trim(),
+    createdAt: new Date(),
+  });
+  post.reportCount = post.reports.length;
+
+  // Nếu bị >= 3 người chơi báo cáo độc lập -> Tự động tạm ẩn về 'pending' chờ Admin kiểm tra
+  if (post.reportCount >= 3 && post.publishStatus === 'approved') {
+    post.publishStatus = 'pending';
+  }
+
+  await post.save();
   return post;
 };
 
@@ -157,4 +228,15 @@ const deletePost = async (post, userId, isAdmin) => {
   await post.deleteOne();
 };
 
-module.exports = { createPost, listPosts, getPostById, updatePost, deletePost, requestJoin, getJoinRequests, reviewJoinRequest };
+module.exports = {
+  containsFlaggedContent,
+  createPost,
+  reportPost,
+  listPosts,
+  getPostById,
+  updatePost,
+  deletePost,
+  requestJoin,
+  getJoinRequests,
+  reviewJoinRequest,
+};

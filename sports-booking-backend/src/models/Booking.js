@@ -96,6 +96,14 @@ const bookingSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    checked_in: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    checked_in_at: {
+      type: Date,
+    },
     commission_paid_to_system: {
       type: Boolean,
       default: false,
@@ -116,6 +124,41 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    is_walk_in: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    walk_in_customer_name: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    walk_in_customer_phone: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    dispute_status: {
+      type: String,
+      enum: ['none', 'reported', 'refunded', 'rejected'],
+      default: 'none',
+      index: true,
+    },
+    dispute_reason: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    dispute_resolved_note: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    refunded_at: {
+      type: Date,
+      default: null,
     },
     group_id: {
       type: mongoose.Schema.Types.ObjectId,

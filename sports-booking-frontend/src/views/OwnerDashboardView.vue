@@ -1,11 +1,26 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from "vue";
+import { useRouter } from "vue-router";
 import api from "../services/api";
 import { formatVND } from "../services/pricing";
 import PageHero from "../components/PageHero.vue";
 import { useToastStore } from "../stores/toast";
+import BookingTicketModal from "../components/booking/BookingTicketModal.vue";
+import OwnerQrCheckinModal from "../components/owner/OwnerQrCheckinModal.vue";
+import OwnerCourtPricingModal from "../components/owner/OwnerCourtPricingModal.vue";
+import OwnerWalkInModal from "../components/owner/OwnerWalkInModal.vue";
 
+const router = useRouter();
 const toastStore = useToastStore();
+
+const showCourtPricingModal = ref(false);
+const activeEditingCourt = ref(null);
+const showWalkInModal = ref(false);
+
+function openCourtPricingModal(court = null) {
+  activeEditingCourt.value = court;
+  showCourtPricingModal.value = true;
+}
 
 const venues = ref([]);
 const selectedVenueId = ref("");
@@ -31,6 +46,16 @@ const revenueReport = ref({
 const showCommissionModal = ref(false);
 const settlingCommission = ref(false);
 const confirmingBookingId = ref(null);
+const showQrCheckinModal = ref(false);
+const showOwnerInvoiceModal = ref(false);
+const activeOwnerInvoiceBookingId = ref("");
+
+function openOwnerInvoice(row) {
+  const id = row.type === "group" ? row.bookings[0]?._id : row.booking?._id;
+  if (!id) return;
+  activeOwnerInvoiceBookingId.value = String(id);
+  showOwnerInvoiceModal.value = true;
+}
 
 const showVenueForm = ref(false);
 const showCourtForm = ref(false);
@@ -172,6 +197,11 @@ const venueEditForm = reactive({
   detailed_address: "",
   region: "",
   province: "",
+  latitude: null,
+  longitude: null,
+  open_time: "06:00",
+  close_time: "23:00",
+  isArchived: false,
   area: "",
   business_license_url: "",
   price_per_hour: 0,
@@ -236,11 +266,34 @@ function hydrateVenueEditForm(venue) {
     province: venue.province || "",
     area: venue.area || "",
     business_license_url: venue.business_license_url || "",
+    latitude: typeof venue.latitude === "number" ? venue.latitude : null,
+    longitude: typeof venue.longitude === "number" ? venue.longitude : null,
+    open_time: venue.open_time || "06:00",
+    close_time: venue.close_time || "23:00",
+    isArchived: Boolean(venue.isArchived),
     price_per_hour: venue.price_per_hour || 0,
     court_count: venue.court_count || 1,
     amenities: Array.isArray(venue.amenities) ? [...venue.amenities] : [],
     sports: Array.isArray(venue.sports) ? [...venue.sports] : [],
   });
+}
+
+function fillEditVenueGps() {
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    toastStore.show("Trình duyệt không hỗ trợ định vị GPS.", "warning", 3500);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      venueEditForm.latitude = Number(pos.coords.latitude.toFixed(6));
+      venueEditForm.longitude = Number(pos.coords.longitude.toFixed(6));
+      toastStore.show("Đã điền tọa độ GPS hiện tại vào biểu mẫu!", "success", 3000);
+    },
+    () => {
+      toastStore.show("Không thể lấy tọa độ GPS. Bạn có thể nhập thủ công.", "warning", 3500);
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
 }
 
 const stats = computed(() => {
@@ -323,7 +376,9 @@ async function fetchCourts() {
     courts.value = [];
     return;
   }
-  const { data } = await api.get(`/venues/${selectedVenueId.value}/courts`);
+  const { data } = await api.get(`/venues/${selectedVenueId.value}/courts`, {
+    params: { includeInactive: "true" },
+  });
   courts.value = data.data.courts || [];
 }
 
@@ -379,7 +434,7 @@ async function handleCreateVenue() {
       .map((item) => item.trim())
       .filter(Boolean);
 
-    const venue = await api.post("/venues", {
+    await api.post("/venues", {
       name: venueForm.name,
       description: venueForm.description,
       detailed_address: venueForm.detailed_address,
@@ -392,13 +447,6 @@ async function handleCreateVenue() {
       quick_updates: quickUpdates,
       amenities: venueForm.amenities,
       sports: Array.isArray(venueForm.sports) ? venueForm.sports : [venueForm.sports || "Cầu lông"],
-    });
-
-    await api.post("/owner-requests", {
-      type: "venue_registration",
-      title: "Đăng ký sân mới",
-      description: `Đăng ký sân: ${venueForm.name}`,
-      payload: { venueId: venue.data.data.venue?._id },
     });
 
     showVenueForm.value = false;
@@ -451,6 +499,14 @@ async function handleUpdateVenue() {
 
     const payload = {
       ...venueEditForm,
+      latitude:
+        venueEditForm.latitude === "" || venueEditForm.latitude === null || Number.isNaN(Number(venueEditForm.latitude))
+          ? null
+          : Number(venueEditForm.latitude),
+      longitude:
+        venueEditForm.longitude === "" || venueEditForm.longitude === null || Number.isNaN(Number(venueEditForm.longitude))
+          ? null
+          : Number(venueEditForm.longitude),
       price_per_hour: Number(venueEditForm.price_per_hour || 0),
       court_count: Number(venueEditForm.court_count || 1),
     };
@@ -471,7 +527,11 @@ async function handleUpdateVenue() {
     showEditVenueForm.value = false;
     venueEditImageFiles.value = [];
     venueEditLicenseFile.value = null;
-    toastStore.show("Đã cập nhật thông tin cơ sở thành công.", "success", 5000);
+    toastStore.show(
+      data?.message || "Đã cập nhật thông tin cơ sở thành công.",
+      data?.reApprovalRequired ? "warning" : "success",
+      5500,
+    );
   } catch (err) {
     const errMsg =
       err.response?.data?.errors?.[0]?.msg ||
@@ -554,21 +614,28 @@ async function handleOwnerConfirmPlayed(bookingId) {
   }
 }
 
-// 2. Thao tác Chủ sân: Quyết toán nộp hoa hồng 5% cho hệ thống PlayNEX qua VNPay QR
+// 2. Thao tác Chủ sân: Quyết toán nộp hoa hồng cho hệ thống PlayNEX qua Cổng VNPay ký số HMAC-SHA512
 async function handleSettleCommission() {
   settlingCommission.value = true;
   try {
-    const { data } = await api.post("/bookings/settle-commission");
-    showCommissionModal.value = false;
-    toastStore.show(
-      data?.message ||
-      "Thanh toán hoa hồng 5% cho hệ thống PlayNEX qua VNPay QR thành công! Đã gửi thông báo xác nhận về Admin và chuyển tất cả đơn liên quan sang Hoàn tất.",
-      "success",
-      6000,
-    );
-    await refreshVenueData();
+    const { data } = await api.post("/payment/create-commission-vnpay-url");
+    if (data?.success && data?.data?.paymentUrl) {
+      showCommissionModal.value = false;
+      toastStore.show("Đang chuyển hướng sang cổng thanh toán VNPay để quyết toán hoa hồng...", "success", 3500);
+      router.push({
+        name: "vnpay-checkout",
+        query: {
+          booking_id: `COMM_${Date.now().toString().slice(-6)}`,
+          amount: data.data.amount,
+          orderInfo: data.data.orderInfo,
+          txnRef: data.data.txnRef,
+          paymentUrl: data.data.paymentUrl,
+        },
+      });
+      return;
+    }
   } catch (err) {
-    const errMsg = err.response?.data?.message || "Không thể thanh toán hoa hồng.";
+    const errMsg = err.response?.data?.message || "Không thể tạo giao dịch quyết toán hoa hồng VNPay.";
     toastStore.show(errMsg, "error", 5000);
   } finally {
     settlingCommission.value = false;
@@ -1183,34 +1250,54 @@ async function confirmRow(row) {
                   >
                     Sân con trực thuộc ({{ courts.length }})
                   </h4>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 rounded-lg bg-[#BEEA4E] hover:bg-[#b0df3c] px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-950 border border-slate-900/10 cursor-pointer"
+                    @click="openCourtPricingModal(null)"
+                  >
+                    <font-awesome-icon icon="fa-solid fa-plus" class="text-[9px]" />
+                    <span>Thêm sân con</span>
+                  </button>
                 </div>
 
-                <div class="space-y-2 max-h-48 overflow-y-auto">
+                <div class="space-y-2 max-h-56 overflow-y-auto">
                   <div
                     v-for="court in courts"
                     :key="court._id"
-                    class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs"
+                    class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs"
                   >
-                    <div>
-                      <strong class="text-slate-900 block font-bold">{{
+                    <div class="min-w-0">
+                      <strong class="text-slate-900 block font-bold truncate">{{
                         court.name
                       }}</strong>
-                      <span class="text-[10px] text-slate-500 font-mono"
-                        >{{ formatVND(court.defaultPricePerHour || 0) }}/h</span
-                      >
+                      <span class="text-[10px] text-slate-500 font-mono">
+                        {{ formatVND(court.defaultPricePerHour || 0) }}/h
+                        <template v-if="court.pricingRules?.length">
+                          · <span class="text-emerald-700 font-sans font-bold">{{ court.pricingRules.length }} khung giờ vàng</span>
+                        </template>
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
-                      :class="
-                        court.isActive
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-200 text-slate-600'
-                      "
-                      @click="toggleCourtStatus(court)"
-                    >
-                      {{ court.isActive ? "Hoạt động" : "Tạm dừng" }}
-                    </button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        class="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 transition cursor-pointer"
+                        @click="openCourtPricingModal(court)"
+                      >
+                        Giá / Sửa
+                      </button>
+                      <button
+                        type="button"
+                        class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+                        :class="
+                          court.isActive
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-600'
+                        "
+                        @click="toggleCourtStatus(court)"
+                      >
+                        {{ court.isActive ? "Hoạt động" : "Tạm dừng" }}
+                      </button>
+                    </div>
                   </div>
                   <div
                     v-if="!courts.length"
@@ -1245,8 +1332,27 @@ async function confirmRow(row) {
               </h2>
             </div>
 
-            <!-- Status Filter -->
+            <!-- Status Filter + Walk-in POS + QR Check-in Gate -->
             <div class="flex items-center gap-2 flex-wrap">
+              <button
+                v-if="selectedVenue"
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-xl bg-[#BEEA4E] hover:bg-[#b0df3c] text-slate-950 px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider border border-slate-900/15 shadow-sm transition cursor-pointer"
+                @click="showWalkInModal = true"
+              >
+                <font-awesome-icon icon="fa-solid fa-plus" />
+                <span>Khóa lịch / Khách vãng lai</span>
+              </button>
+
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-[#BEEA4E] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider shadow-sm transition cursor-pointer"
+                @click="showQrCheckinModal = true"
+              >
+                <font-awesome-icon icon="fa-solid fa-qrcode" />
+                <span>Soát vé Check-in QR</span>
+              </button>
+
               <button
                 v-for="tab in [
                   { id: 'all', label: 'Tất cả' },
@@ -1311,7 +1417,16 @@ async function confirmRow(row) {
 
                   <!-- Khách hàng -->
                   <td class="py-3 px-4">
+                    <template v-if="row.type === 'single' && row.booking.is_walk_in">
+                      <span class="font-bold text-slate-900 block">
+                        {{ row.booking.walk_in_customer_name || "Khách vãng lai tại quầy" }}
+                      </span>
+                      <span class="inline-block mt-0.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                        Khách tại quầy {{ row.booking.walk_in_customer_phone ? `· ${row.booking.walk_in_customer_phone}` : "" }}
+                      </span>
+                    </template>
                     <button
+                      v-else
                       type="button"
                       class="font-bold text-slate-900 hover:text-emerald-700 underline text-left cursor-pointer"
                       @click="
@@ -1600,6 +1715,24 @@ async function confirmRow(row) {
                           <span>{{ getConfirmPlayDisabledReason(row) || "Chờ giờ chơi (+30p)" }}</span>
                         </button>
                       </template>
+
+                      <!-- Nút Xem Vé & Xuất Hóa Đơn PDF -->
+                      <button
+                        v-if="
+                          ['confirmed', 'completed'].includes(
+                            row.type === 'group'
+                              ? row.bookings[0].status
+                              : row.booking.status,
+                          )
+                        "
+                        type="button"
+                        class="rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-900 hover:text-[#BEEA4E] px-2.5 py-1.5 text-xs font-bold text-slate-700 transition cursor-pointer inline-flex items-center gap-1"
+                        title="Xem vé điện tử & Xuất Hóa đơn PDF"
+                        @click="openOwnerInvoice(row)"
+                      >
+                        <font-awesome-icon icon="fa-solid fa-print" class="text-[11px]" />
+                        <span>HĐ</span>
+                      </button>
 
                       <!-- 3. Nút Hủy đơn -->
                       <button
@@ -2258,6 +2391,74 @@ async function confirmRow(row) {
                 />
               </div>
 
+              <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <label class="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                    Tọa độ GPS Bản đồ (Tùy chọn)
+                  </label>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-[#BEEA4E] hover:bg-[#b0df3c] px-2.5 py-1 text-[11px] font-extrabold text-slate-950 transition cursor-pointer"
+                    @click="fillEditVenueGps"
+                  >
+                    <font-awesome-icon icon="fa-solid fa-location-crosshairs" class="text-[10px]" />
+                    <span>Lấy vị trí hiện tại</span>
+                  </button>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <input
+                    v-model.number="venueEditForm.latitude"
+                    type="number"
+                    step="any"
+                    min="-90"
+                    max="90"
+                    placeholder="Vĩ độ (VD: 10.7769)"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-[#96c421] focus:outline-none"
+                  />
+                  <input
+                    v-model.number="venueEditForm.longitude"
+                    type="number"
+                    step="any"
+                    min="-180"
+                    max="180"
+                    placeholder="Kinh độ (VD: 106.7009)"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-[#96c421] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                  Giờ mở cửa
+                </label>
+                <input
+                  v-model="venueEditForm.open_time"
+                  type="time"
+                  class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-mono font-bold text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                  Giờ đóng cửa
+                </label>
+                <input
+                  v-model="venueEditForm.close_time"
+                  type="time"
+                  class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-mono font-bold text-slate-900"
+                />
+              </div>
+
+              <div class="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                <label class="inline-flex items-center gap-2 text-xs font-bold text-amber-950 cursor-pointer">
+                  <input v-model="venueEditForm.isArchived" type="checkbox" class="h-4 w-4 accent-amber-600" />
+                  <span>Tạm ngưng nhận lịch đặt online cho cơ sở này (Bảo toàn toàn bộ lịch sử kế toán)</span>
+                </label>
+                <p class="mt-1 text-[11px] text-amber-800">
+                  Lưu ý: Nếu sửa Tên cơ sở, Địa chỉ, Tỉnh/Thành hoặc Giấy phép kinh doanh, cơ sở sẽ tự động chuyển về chờ Admin hậu kiểm.
+                </p>
+              </div>
+
               <div class="sm:col-span-2">
                 <label
                   class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1"
@@ -2484,5 +2685,21 @@ async function confirmRow(row) {
         </div>
       </div>
     </Teleport>
+
+    <!-- Cổng Soát Vé Check-in QR, Khóa lịch khách vãng lai, Cấu hình Sân con & Xuất Hóa Đơn PDF dành cho Chủ sân -->
+    <OwnerQrCheckinModal v-model="showQrCheckinModal" @checked-in="fetchBookings" />
+    <BookingTicketModal v-model="showOwnerInvoiceModal" :booking-id="activeOwnerInvoiceBookingId" />
+    <OwnerCourtPricingModal
+      v-model="showCourtPricingModal"
+      :venue-id="selectedVenueId"
+      :court="activeEditingCourt"
+      @saved="fetchCourts"
+    />
+    <OwnerWalkInModal
+      v-model="showWalkInModal"
+      :venue="selectedVenue"
+      :courts="courts"
+      @created="refreshVenueData"
+    />
   </div>
 </template>

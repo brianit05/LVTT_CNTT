@@ -20,7 +20,9 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['openDetail', 'toggleUser'])
+const emit = defineEmits(['openDetail', 'toggleUser', 'ownerDebtAction'])
+
+const fmtVnd = (n) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(n || 0))
 
 const pageSize = 10
 const currentPage = ref(1)
@@ -49,9 +51,9 @@ const paginatedList = computed(() => {
         <tr>
           <th>Chủ sân</th>
           <th>Liên hệ</th>
-          <th>Vai trò</th>
+          <th>Quy mô sân</th>
+          <th>Công nợ Hoa hồng Sàn</th>
           <th>Trạng thái</th>
-          <th>Ngày đăng ký</th>
           <th>Thao tác</th>
         </tr>
       </thead>
@@ -70,7 +72,20 @@ const paginatedList = computed(() => {
             </div>
           </td>
           <td>
-            <span class="role-badge">owner</span>
+            <span class="timeslot-text">
+              {{ owner.approvedVenueCount || 0 }} / {{ owner.venueCount || 0 }} sân duyệt
+            </span>
+          </td>
+          <td>
+            <div class="price-cell">
+              <strong :style="{ color: owner.unsettledCommission > 0 ? '#fb7185' : '#34d399' }">
+                Nợ: {{ fmtVnd(owner.unsettledCommission || 0) }}
+              </strong>
+              <small class="commission-text">
+                Đã nộp: {{ fmtVnd(owner.settledCommission || 0) }}
+                <span v-if="owner.isOverDebtLimit" style="color: #fb7185; font-weight: 800"> · ⚠️ Vượt hạn mức!</span>
+              </small>
+            </div>
           </td>
           <td>
             <span class="status-badge" :class="getStatusClass(owner.isActive !== false ? 'active' : 'locked')">
@@ -78,16 +93,29 @@ const paginatedList = computed(() => {
             </span>
           </td>
           <td>
-            {{ owner.createdAt ? new Date(owner.createdAt).toLocaleDateString('vi-VN') : '—' }}
-          </td>
-          <td>
-            <div class="action-buttons">
+            <div class="action-buttons" style="flex-wrap: wrap">
               <button
                 type="button"
                 class="detail-btn small"
                 @click="emit('openDetail', 'owner', owner)"
               >
-                Chi tiết & Sân
+                Chi tiết
+              </button>
+              <button
+                v-if="owner.unsettledCommission > 0"
+                type="button"
+                class="detail-btn small"
+                @click="emit('ownerDebtAction', owner, 'remind')"
+              >
+                Nhắc nợ
+              </button>
+              <button
+                v-if="owner.unsettledCommission > 0"
+                type="button"
+                class="action-btn reject"
+                @click="emit('ownerDebtAction', owner, 'lock_venues')"
+              >
+                Khóa sân nợ
               </button>
               <button
                 type="button"
@@ -96,7 +124,7 @@ const paginatedList = computed(() => {
                 :disabled="actionLoadingId === owner._id"
                 @click="emit('toggleUser', owner)"
               >
-                {{ owner.isActive !== false ? 'Khóa' : 'Mở' }}
+                {{ owner.isActive !== false ? 'Khóa TK' : 'Mở TK' }}
               </button>
             </div>
           </td>

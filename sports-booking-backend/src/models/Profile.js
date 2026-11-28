@@ -36,7 +36,6 @@ const profileSchema = new mongoose.Schema(
     },
     interests: {
       type: [String],
-      enum: ['football', 'badminton', 'tennis', 'pickleball', 'basketball', 'volleyball', 'running', 'swimming', 'yoga', 'other'],
       default: [],
     },
     role: {

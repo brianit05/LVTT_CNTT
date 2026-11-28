@@ -37,9 +37,30 @@ const settleCommissionValidation = [
   body('bookingIds.*').optional().isMongoId().withMessage('Phần tử trong bookingIds không hợp lệ'),
 ];
 
+const verifyCheckInValidation = [
+  body('ticketCode').trim().notEmpty().withMessage('Vui lòng nhập hoặc quét mã vé điện tử'),
+];
+
+const walkInBookingValidation = [
+  body('court_id').isMongoId().withMessage('court_id không hợp lệ'),
+  body('start_time').isISO8601().withMessage('start_time phải theo định dạng ISO8601'),
+  body('end_time').isISO8601().withMessage('end_time phải theo định dạng ISO8601'),
+  body('customer_name').optional().isString().trim().isLength({ max: 120 }),
+  body('customer_phone').optional().isString().trim().isLength({ max: 20 }),
+  body('paid').optional().isBoolean(),
+  body('note').optional().isString().trim().isLength({ max: 500 }),
+];
+
+const disputeBookingValidation = [
+  body('reason').trim().notEmpty().withMessage('Vui lòng mô tả chi tiết lý do khiếu nại / yêu cầu hoàn cọc'),
+];
+
 module.exports = {
   createBookingValidation,
+  walkInBookingValidation,
+  disputeBookingValidation,
   cancelBookingValidation,
   updateBookingStatusValidation,
   settleCommissionValidation,
+  verifyCheckInValidation,
 };

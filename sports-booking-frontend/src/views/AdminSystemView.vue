@@ -18,6 +18,7 @@ import AdminReviewsTab from './admin/components/AdminReviewsTab.vue'
 import AdminRequestsTab from './admin/components/AdminRequestsTab.vue'
 import AdminPostsTab from './admin/components/AdminPostsTab.vue'
 import AdminCommentsTab from './admin/components/AdminCommentsTab.vue'
+import AdminSettingsAuditTab from './admin/components/AdminSettingsAuditTab.vue'
 import AdminDetailModal from './admin/components/AdminDetailModal.vue'
 import AdminRejectGenericModal from './admin/components/AdminRejectGenericModal.vue'
 
@@ -138,6 +139,7 @@ const navSections = computed(() => [
   { id: 'posts', label: 'Bài đăng', faIcon: 'newspaper', badgeCount: pendingPostsCount.value },
   { id: 'comments', label: 'Bình luận', faIcon: 'comments' },
   { id: 'reviews', label: 'Đánh giá', faIcon: 'star', badgeCount: pendingRatingsCount.value },
+  { id: 'settings', label: 'Cấu hình & Audit', faIcon: 'sliders' },
 ])
 
 const posts = ref([])
@@ -366,6 +368,60 @@ async function updateBookingStatus(id, newStatus, reason = '') {
     setRequestMessage(`Đã cập nhật đơn đặt sân thành ${formatStatus(newStatus)}`)
   } catch (error) {
     setRequestMessage(error.response?.data?.message || 'Không thể cập nhật trạng thái đơn đặt sân.')
+  } finally {
+    actionLoadingId.value = null
+  }
+}
+
+async function handleResolveDispute(booking, resolution) {
+  const promptMsg =
+    resolution === 'refund'
+      ? `Nhập ghi chú chấp thuận khiếu nại & xác nhận hoàn tiền cọc cho đơn #${String(booking._id).slice(-6).toUpperCase()}:`
+      : `Nhập lý do từ chối yêu cầu khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()}:`
+  const defaultNote =
+    resolution === 'refund'
+      ? 'Xác nhận sự cố vận hành tại sân — Đã phê duyệt hoàn trả tiền cọc qua cổng thanh toán.'
+      : 'Khách hàng hủy quá thời hạn quy định — Không đủ điều kiện hoàn cọc.'
+  const note = window.prompt(promptMsg, defaultNote)
+  if (note === null) return
+
+  actionLoadingId.value = booking._id
+  try {
+    const { data } = await api.patch(`/admin/bookings/${booking._id}/resolve-dispute`, {
+      resolution,
+      note: note.trim(),
+    })
+    toastStore.show(data?.message || 'Đã xử lý khiếu nại thành công!', 'success')
+    await loadBookings()
+  } catch (err) {
+    toastStore.show(err.response?.data?.message || 'Không thể xử lý khiếu nại.', 'error')
+  } finally {
+    actionLoadingId.value = null
+  }
+}
+
+async function handleOwnerDebtAction(owner, action) {
+  const isLock = action === 'lock_venues'
+  const note = window.prompt(
+    isLock
+      ? `Nhập lý do tạm khóa các cơ sở sân đang nợ phí hoa hồng của Chủ sân "${owner.name}":`
+      : `Nhập lời nhắn nhắc quyết toán hoa hồng gửi tới Chủ sân "${owner.name}":`,
+    isLock
+      ? 'Tạm khóa hiển thị cơ sở do chưa tất toán công nợ hoa hồng sàn đúng kỳ hạn.'
+      : 'Vui lòng truy cập Bảng quản lý sân để quyết toán khoản phí hoa hồng sàn đang chờ thu.'
+  )
+  if (note === null) return
+
+  actionLoadingId.value = owner._id
+  try {
+    const { data } = await api.post(`/admin/owners/${owner._id}/debt-action`, {
+      action,
+      reason: note.trim(),
+    })
+    toastStore.show(data?.message || 'Đã thực hiện thao tác quản lý công nợ!', 'success')
+    await Promise.all([loadDashboard(), api.get('/admin/owners').then((r) => { owners.value = r.data?.data?.owners || [] })])
+  } catch (err) {
+    toastStore.show(err.response?.data?.message || 'Thao tác công nợ thất bại.', 'error')
   } finally {
     actionLoadingId.value = null
   }
@@ -1146,6 +1202,7 @@ watch(
             :status-filter="statusFilter"
             @open-detail="openDetail"
             @update-booking-status="updateBookingStatus"
+            @resolve-dispute="handleResolveDispute"
           />
 
           <!-- Tab: Người dùng -->
@@ -1168,6 +1225,7 @@ watch(
             :get-status-class="getStatusClass"
             @open-detail="openDetail"
             @toggle-user="toggleUser"
+            @owner-debt-action="handleOwnerDebtAction"
           />
 
           <!-- Tab: Sân -->
@@ -1234,6 +1292,11 @@ watch(
             @moderate-rating="moderateRating"
             @open-detail="openDetail"
             @open-reject-modal="openReviewRejectModal"
+          />
+
+          <!-- Tab: Cấu hình Sàn & Nhật ký Audit Log -->
+          <AdminSettingsAuditTab
+            v-else-if="activeSection === 'settings'"
           />
         </section>
       </template>

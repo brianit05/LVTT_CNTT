@@ -7,6 +7,7 @@ const Rating = require('../models/Rating');
 const Venue = require('../models/Venue');
 const notificationService = require('../services/notificationService');
 const { buildDirectRoomId } = require('../sockets/chatSocket');
+const { evaluatePlayerMembership, evaluateOwnerMembership } = require('../services/reputationService');
 
 const id = (v) => v.toString();
 const areFriends = (a, b) =>
@@ -42,14 +43,16 @@ const getUser = async (req, res, next) => {
       });
     }
 
-    // 2. Thống kê bài đăng, số lần đặt sân, số đánh giá
-    const [postCount, bookingCount, ratingCount, venues] = await Promise.all([
+    // 2. Thống kê bài đăng, số lần đặt sân, số đánh giá & lịch sử uy tín
+    const [postCount, bookingCount, completedBookingCount, cancelledBookingCount, ratingCount, venues] = await Promise.all([
       Post.countDocuments({ user_id: user._id }),
-      Booking.countDocuments({ user_id: user._id }),
+      Booking.countDocuments({ user_id: user._id, status: { $ne: 'cancelled' } }),
+      Booking.countDocuments({ user_id: user._id, status: 'completed' }),
+      Booking.countDocuments({ user_id: user._id, status: 'cancelled' }),
       Rating.countDocuments({ user_id: user._id, status: 'approved' }),
       user.role === 'owner'
         ? Venue.find({ owner_id: user._id, status: 'approved' })
-            .select('name images price_per_hour rating ratingCount sports province detailed_address')
+            .select('name slug images price_per_hour rating ratingCount sports province detailed_address')
             .lean()
         : Promise.resolve([]),
     ]);
@@ -65,16 +68,31 @@ const getUser = async (req, res, next) => {
       });
     }
 
-    // 4. Thông tin phân hạng
+    // 4. Tính toán Phân hạng Thành viên / Đối tác & Chỉ số Uy tín thực tế
     const isOwner = user.role === 'owner';
-    const membershipTier = {
-      status: 'unranked',
-      type: isOwner ? 'owner' : 'member',
-      name: isOwner ? 'Hạng chủ sân: Tiêu chuẩn (Chưa phân hạng)' : 'Hạng thành viên: Chưa phân hạng',
-      description: isOwner
-        ? 'Chức năng phân hạng chủ sân chưa được cài đặt trong hệ thống PlayNEX.'
-        : 'Chức năng phân hạng thành viên chưa được cài đặt trong hệ thống PlayNEX.',
-    };
+    let membershipTier;
+    if (isOwner) {
+      const ownerVenueIds = (venues || []).map((v) => v._id);
+      const completedVenueBookings = ownerVenueIds.length
+        ? await Booking.countDocuments({ venue_id: { $in: ownerVenueIds }, status: 'completed' })
+        : 0;
+      const ratedVenues = (venues || []).filter((v) => Number(v.ratingCount || 0) > 0);
+      const avgRating = ratedVenues.length
+        ? ratedVenues.reduce((sum, v) => sum + Number(v.rating || 0), 0) / ratedVenues.length
+        : 0;
+      membershipTier = evaluateOwnerMembership({
+        approvedVenuesCount: (venues || []).length,
+        completedVenueBookings,
+        avgRating,
+      });
+    } else {
+      membershipTier = evaluatePlayerMembership({
+        completedBookings: completedBookingCount,
+        cancelledBookings: cancelledBookingCount,
+        postsCount: postCount,
+        ratingsCount: ratingCount,
+      });
+    }
 
     res.json({
       success: true,

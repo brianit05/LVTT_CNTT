@@ -19,17 +19,21 @@ const updateProfileValidation = [
   body('name').optional().trim().notEmpty().withMessage('Họ tên không được để trống'),
   body('phone')
     .optional({ values: 'falsy' })
-    .trim()
+    .customSanitizer((val) => String(val || '').replace(/[\s.-]/g, ''))
     .matches(/^0\d{9}$/)
     .withMessage('Số điện thoại phải bắt đầu bằng số 0 và có đúng 10 chữ số'),
   body('birth_year')
-    .optional({ values: 'null' })
-    .isInt({ min: 1920, max: new Date().getFullYear() })
+    .optional({ values: 'falsy' })
+    .isInt({ min: 1900, max: new Date().getFullYear() })
     .withMessage('Năm sinh không hợp lệ'),
   body('gender')
     .optional({ values: 'falsy' })
-    .isIn(['male', 'female', 'other', 'Nam', 'Nữ', 'Khác'])
+    .isIn(['male', 'female', 'other', 'prefer_not_to_say', 'Nam', 'Nữ', 'Khác', 'Không tiết lộ'])
     .withMessage('Giới tính không hợp lệ'),
+  body('interests')
+    .optional()
+    .isArray()
+    .withMessage('Danh sách môn thể thao yêu thích không hợp lệ'),
   body('role').not().exists().withMessage('Không được phép tự ý thay đổi quyền hạn (role)'),
   body('permissions').not().exists().withMessage('Không được phép tự ý thay đổi quyền hạn (permissions)'),
 ];

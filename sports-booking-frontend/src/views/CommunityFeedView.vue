@@ -13,6 +13,8 @@ const toastStore = useToastStore()
 // STATE
 // =========================================================
 const posts = ref([])
+const recommendedPosts = ref([])
+const isPersonalizedRecs = ref(false)
 const venues = ref([])
 const loading = ref(true)
 const errorMsg = ref('')
@@ -214,14 +216,33 @@ function getLevelLabel(levelKey) {
 // =========================================================
 // API ACTIONS
 // =========================================================
+async function fetchRecommendedPosts() {
+  try {
+    const { data } = await api.get('/recommendations/posts', {
+      params: {
+        limit: 3,
+        sport: filterSport.value || undefined,
+        province: filterProvince.value || undefined,
+      },
+    })
+    recommendedPosts.value = data.data?.posts || []
+    isPersonalizedRecs.value = Boolean(data.data?.isPersonalized)
+  } catch {
+    recommendedPosts.value = []
+  }
+}
+
 async function fetchPosts() {
   loading.value = true
   errorMsg.value = ''
   try {
-    const { data } = await api.get('/posts', {
-      params: { sport_type: filterSport.value || undefined },
-    })
-    posts.value = data.data.posts || []
+    const [postsRes] = await Promise.all([
+      api.get('/posts', {
+        params: { sport_type: filterSport.value || undefined },
+      }),
+      fetchRecommendedPosts(),
+    ])
+    posts.value = postsRes.data.data.posts || []
   } catch (e) {
     errorMsg.value = e.response?.data?.message || 'Không tải được danh sách bài đăng.'
   } finally {
@@ -269,6 +290,25 @@ async function createPost() {
     errorMsg.value = e.response?.data?.message || e.response?.data?.errors?.[0]?.msg || 'Đăng bài thất bại.'
   } finally {
     posting.value = false
+  }
+}
+
+async function reportViolatingPost(post) {
+  if (!auth.isAuthenticated) {
+    toastStore.show('Vui lòng đăng nhập để báo cáo bài viết.', 'warning')
+    return
+  }
+  const input = window.prompt(
+    `Nhập lý do báo cáo bài đăng "${post.title}" tới Quản trị viên (hậu kiểm):`,
+    'Nội dung spam / thông tin sai lệch / không đúng tinh thần thể thao'
+  )
+  if (!input || !input.trim()) return
+  try {
+    const { data } = await api.post(`/posts/${post._id}/report`, { reason: input.trim() })
+    toastStore.show(data.message || 'Đã gửi báo cáo vi phạm thành công!', 'success', 4500)
+    await fetchPosts()
+  } catch (e) {
+    toastStore.show(e.response?.data?.message || 'Không thể gửi báo cáo.', 'error')
   }
 }
 
@@ -1031,6 +1071,89 @@ onUnmounted(() => {
              MAIN POSTS FEED
              ==================== -->
         <section class="lg:col-span-8 space-y-5">
+          <!-- Smart Multi-Criteria Matchmaking Showcase -->
+          <div
+            v-if="recommendedPosts.length > 0"
+            class="rounded-3xl border-2 border-[#BEEA4E] bg-gradient-to-br from-[#F3FCE0]/90 via-white to-slate-50 p-5 shadow-md"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 mb-4">
+              <div class="flex items-center gap-2.5">
+                <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-950 text-[#BEEA4E] shadow-sm">
+                  <font-awesome-icon icon="fa-solid fa-wand-magic-sparkles" class="text-xs" />
+                </span>
+                <div>
+                  <h3 class="font-display text-sm sm:text-base font-extrabold uppercase text-slate-900 tracking-wide">
+                    Gợi ý Ghép kèo Phù hợp với Bạn
+                  </h3>
+                  <p class="text-[11px] font-medium text-slate-600">
+                    {{ isPersonalizedRecs ? 'Chấm điểm đa tiêu chí theo môn yêu thích, khu vực & khung giờ đặt sân của bạn' : 'Đề xuất các trận đấu sôi nổi dễ ghép đội nhất hôm nay' }}
+                  </p>
+                </div>
+              </div>
+              <span class="rounded-full bg-[#BEEA4E] px-2.5 py-0.5 text-[10px] font-black uppercase text-slate-950 border border-slate-900/15">
+                Smart Matchmaking
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div
+                v-for="rec in recommendedPosts"
+                :key="`rec-${rec._id}`"
+                class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs hover:border-slate-900/40 transition"
+              >
+                <div>
+                  <div class="flex items-center justify-between gap-1.5 mb-2">
+                    <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-800">
+                      <font-awesome-icon :icon="['fas', getSportInfo(rec.sport_type).icon.replace('fa-', '')]" class="text-[9px]" />
+                      <span>{{ getSportInfo(rec.sport_type).label }}</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1 rounded-full bg-[#BEEA4E] px-2 py-0.5 text-[10px] font-black text-slate-950">
+                      <span>Phù hợp {{ rec.matchScore }}%</span>
+                    </span>
+                  </div>
+
+                  <h4 class="font-display text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-2 leading-snug">
+                    {{ rec.title }}
+                  </h4>
+
+                  <p class="mt-1.5 text-[11px] text-slate-500 font-medium flex items-center gap-1 truncate">
+                    <font-awesome-icon icon="fa-solid fa-location-dot" class="text-rose-500 text-[10px]" />
+                    <span class="truncate">{{ rec.venue_id?.name || rec.location_text || rec.province }}</span>
+                  </p>
+
+                  <p class="mt-0.5 text-[11px] text-slate-500 font-medium flex items-center gap-1">
+                    <font-awesome-icon icon="fa-solid fa-clock" class="text-slate-400 text-[10px]" />
+                    <span>{{ formatTime(rec.time) }}</span>
+                  </p>
+
+                  <div v-if="rec.matchReasons?.length" class="mt-2 flex flex-wrap gap-1">
+                    <span
+                      v-for="(reason, rIdx) in rec.matchReasons.slice(0, 2)"
+                      :key="rIdx"
+                      class="rounded bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"
+                    >
+                      ✓ {{ reason }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-bold text-slate-500">
+                    {{ rec.participantCount || 0 }}/{{ rec.expected_players }} người
+                  </span>
+                  <button
+                    type="button"
+                    class="rounded-lg bg-slate-950 hover:bg-[#BEEA4E] text-[#BEEA4E] hover:text-slate-950 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider transition cursor-pointer"
+                    :disabled="joinState[rec._id] === 'sending' || rec.myJoinStatus === 'pending'"
+                    @click="join(rec)"
+                  >
+                    {{ rec.myJoinStatus === 'pending' || joinState[rec._id] === 'sent' ? 'Đã gửi yêu cầu' : 'Xin ghép kèo' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Feed Header Bar -->
           <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
             <div class="flex items-center gap-2">
@@ -1201,6 +1324,15 @@ onUnmounted(() => {
 
                 <!-- Action buttons -->
                 <div class="flex items-center gap-2">
+                  <button
+                    v-if="!isMine(post)"
+                    type="button"
+                    class="rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 px-2.5 py-2 text-[11px] font-bold text-slate-500 transition cursor-pointer"
+                    title="Báo cáo bài đăng vi phạm quy chuẩn cộng đồng"
+                    @click="reportViolatingPost(post)"
+                  >
+                    Báo cáo
+                  </button>
                   <!-- Join Button (if not author) -->
                   <button
                     v-if="!isMine(post)"

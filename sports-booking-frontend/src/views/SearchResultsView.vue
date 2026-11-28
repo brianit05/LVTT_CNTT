@@ -3,10 +3,13 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '../services/api'
 import { formatVND } from '../services/pricing'
+import { useToastStore } from '../stores/toast'
+import { calculateHaversineDistanceKm, requestBrowserGeolocation } from '../utils/geo'
 import GlassTiltVenueCard from '../components/common/GlassTiltVenueCard.vue'
 
 const route = useRoute()
 const router = useRouter()
+const toastStore = useToastStore()
 
 // =========================================================
 // STATE
@@ -15,7 +18,10 @@ const venues = ref([])
 const loading = ref(true)
 const errorMsg = ref('')
 const viewMode = ref('grid') // 'grid' | 'list' (used when a single sport is selected)
-const sortBy = ref('recommended') // 'recommended' | 'rating' | 'price-asc' | 'price-desc'
+const sortBy = ref('recommended') // 'recommended' | 'distance' | 'rating' | 'price-asc' | 'price-desc'
+const userCoords = ref(null) // { lat, lng }
+const locatingGps = ref(false)
+const maxDistanceKm = ref(0) // 0 = mọi khoảng cách, 5, 10, 25
 
 const activeDropdown = ref(null) // 'sport' | 'region' | 'province' | null
 const provinceSearch = ref('')
@@ -245,8 +251,23 @@ const baseFilteredVenues = computed(() => {
     list = list.filter((v) => (v.rating || 0) >= 4.0)
   }
 
+  // 6b. Enrich Haversine Distance if user enabled GPS
+  if (userCoords.value) {
+    list = list.map((v) => {
+      const vLat = v.coordinates?.lat ?? v.latitude
+      const vLng = v.coordinates?.lng ?? v.longitude
+      const dist = calculateHaversineDistanceKm(userCoords.value.lat, userCoords.value.lng, vLat, vLng)
+      return { ...v, distanceKm: dist }
+    })
+    if (maxDistanceKm.value > 0) {
+      list = list.filter((v) => typeof v.distanceKm === 'number' && v.distanceKm <= maxDistanceKm.value)
+    }
+  }
+
   // 7. Sorting
-  if (sortBy.value === 'rating') {
+  if (sortBy.value === 'distance' && userCoords.value) {
+    list.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
+  } else if (sortBy.value === 'rating') {
     list.sort((a, b) => (b.rating || 0) - (a.rating || 0))
   } else if (sortBy.value === 'price-asc') {
     list.sort((a, b) => (a.price_per_hour || 0) - (b.price_per_hour || 0))
@@ -444,7 +465,29 @@ function clearFilters() {
   filters.priceRange = ''
   filters.onlyDeals = false
   filters.highRatingOnly = false
+  userCoords.value = null
+  maxDistanceKm.value = 0
+  if (sortBy.value === 'distance') sortBy.value = 'recommended'
   applyFilters()
+}
+
+async function toggleNearbyGps() {
+  if (userCoords.value) {
+    userCoords.value = null
+    maxDistanceKm.value = 0
+    if (sortBy.value === 'distance') sortBy.value = 'recommended'
+    return
+  }
+  locatingGps.value = true
+  try {
+    userCoords.value = await requestBrowserGeolocation()
+    sortBy.value = 'distance'
+    toastStore.show('Đã bật định vị GPS! Danh sách sân được sắp xếp từ gần bạn nhất.', 'success', 4000)
+  } catch (err) {
+    toastStore.show(err.message || 'Không thể truy cập vị trí hiện tại.', 'warning', 4000)
+  } finally {
+    locatingGps.value = false
+  }
 }
 
 onMounted(() => {
@@ -763,6 +806,34 @@ watch(
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
+              <!-- GPS Geolocation Button -->
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-bold transition cursor-pointer border"
+                :class="userCoords ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-[#F3FCE0] text-slate-900 border-[#BEEA4E] hover:bg-[#BEEA4E]'"
+                :disabled="locatingGps"
+                @click="toggleNearbyGps"
+              >
+                <font-awesome-icon
+                  icon="fa-solid fa-location-crosshairs"
+                  class="text-xs"
+                  :class="{ 'animate-spin': locatingGps }"
+                />
+                <span>{{ locatingGps ? 'Đang định vị...' : userCoords ? 'Đang bật GPS gần tôi' : 'Sân gần vị trí của tôi' }}</span>
+              </button>
+
+              <!-- Radius Selector when GPS is active -->
+              <select
+                v-if="userCoords"
+                v-model.number="maxDistanceKm"
+                class="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-900 focus:outline-none"
+              >
+                <option :value="0">Bán kính: Tất cả</option>
+                <option :value="5">Dưới 5 km</option>
+                <option :value="10">Dưới 10 km</option>
+                <option :value="25">Dưới 25 km</option>
+              </select>
+
               <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-bold text-slate-700">
                 <input
                   v-model="filters.onlyDeals"
@@ -911,6 +982,7 @@ watch(
               class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#96c421] focus:outline-none transition shadow-sm"
             >
               <option value="recommended">Nổi bật nhất</option>
+              <option v-if="userCoords" value="distance">Gần tôi nhất (km)</option>
               <option value="rating">Đánh giá cao nhất</option>
               <option value="price-asc">Giá: Thấp đến Cao</option>
               <option value="price-desc">Giá: Cao đến Thấp</option>
@@ -1140,6 +1212,12 @@ watch(
                   <span class="text-xs font-bold text-amber-950 flex items-center gap-1 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/80">
                     <font-awesome-icon icon="fa-solid fa-star" class="text-amber-500 text-[10px]" />
                     <span>{{ Number(v.rating || 0).toFixed(1) }}</span>
+                  </span>
+                  <span
+                    v-if="typeof v.distanceKm === 'number'"
+                    class="text-[11px] font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md"
+                  >
+                    Cách {{ v.distanceKm }} km
                   </span>
                 </div>
 

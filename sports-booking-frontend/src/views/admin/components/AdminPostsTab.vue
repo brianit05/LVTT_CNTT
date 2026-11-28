@@ -67,7 +67,16 @@ const paginatedList = computed(() => {
         <tr v-for="post in paginatedList" :key="post._id">
           <td>
             <div class="venue-cell">
-              <strong>{{ post.title }}</strong>
+              <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap">
+                <strong>{{ post.title }}</strong>
+                <span
+                  v-if="post.reportCount > 0"
+                  class="status-badge"
+                  style="background: rgba(244, 63, 94, 0.2); color: #fb7185; font-size: 0.68rem"
+                >
+                  ⚠️ Bị báo cáo ({{ post.reportCount }})
+                </span>
+              </div>
               <small>{{ post.content ? post.content.slice(0, 45) + '...' : '' }}</small>
             </div>
           </td>

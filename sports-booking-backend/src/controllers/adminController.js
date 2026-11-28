@@ -173,7 +173,7 @@ const getRequestDetail = async (req, res, next) => {
 
 const toggleUserStatus = async (req, res, next) => {
   try {
-    const user = await adminService.toggleUserStatus(req.params.id, req.body.isActive);
+    const user = await adminService.toggleUserStatus(req.params.id, req.body.isActive, req.user);
     if (!user) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
     }
@@ -184,6 +184,71 @@ const toggleUserStatus = async (req, res, next) => {
     });
   } catch (error) {
     next(error);
+  }
+};
+
+const handleOwnerDebtAction = async (req, res, next) => {
+  try {
+    const { action, reason } = req.body;
+    const result = await adminService.handleOwnerDebtAction(req.params.id, action, reason || '', req.user);
+    res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const resolveBookingDispute = async (req, res, next) => {
+  try {
+    const { resolution, note } = req.body;
+    const booking = await adminService.resolveBookingDispute(req.params.id, resolution, note || '', req.user);
+    res.status(200).json({
+      success: true,
+      message:
+        resolution === 'refund'
+          ? 'Đã chấp thuận khiếu nại, hủy đơn và xác nhận hoàn tiền cọc cho khách hàng.'
+          : 'Đã từ chối khiếu nại và gửi thông báo phản hồi.',
+      data: { booking },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getSystemSettings = async (req, res, next) => {
+  try {
+    const settings = await adminService.getSystemSettings();
+    res.status(200).json({ success: true, data: { settings } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateSystemSettings = async (req, res, next) => {
+  try {
+    const settings = await adminService.updateSystemSettings(req.body, req.user);
+    res.status(200).json({
+      success: true,
+      message: 'Đã cập nhật cấu hình tham số sàn PlayNEX thành công!',
+      data: { settings },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getAuditLogs = async (req, res, next) => {
+  try {
+    const logs = await adminService.getAuditLogs({
+      limit: req.query.limit || 60,
+      targetType: req.query.targetType || 'all',
+    });
+    res.status(200).json({ success: true, data: { logs } });
+  } catch (err) {
+    next(err);
   }
 };
 
@@ -211,8 +276,14 @@ const updateVenueStatus = async (req, res, next) => {
 
 const reviewRequest = async (req, res, next) => {
   try {
-    const request = await ownerRequestService.reviewRequest(req.params.id, req.user._id, req.body.status, req.body.note);
-    res.status(200).json({ success: true, message: 'Đã duyệt yêu cầu', data: { request } });
+    const note = req.body.note || req.body.reason || '';
+    const request = await ownerRequestService.reviewRequest(req.params.id, req.user._id, req.body.status, note);
+    await adminService.recordRequestReviewAudit(request, req.body.status, note, req.user);
+    res.status(200).json({
+      success: true,
+      message: req.body.status === 'approved' ? 'Đã phê duyệt yêu cầu thành công' : 'Đã từ chối yêu cầu',
+      data: { request },
+    });
   } catch (err) {
     next(err);
   }
@@ -250,11 +321,13 @@ module.exports = {
   getUserDetail,
   getOwners,
   getOwnerDetail,
+  handleOwnerDebtAction,
   getVenuesAdmin,
   getVenueDetail,
   getBookings,
   getBookingDetail,
   updateBookingStatus,
+  resolveBookingDispute,
   getRequests,
   getRequestDetail,
   toggleUserStatus,
@@ -262,4 +335,7 @@ module.exports = {
   reviewRequest,
   getCommentsAdmin,
   deleteCommentAdmin,
+  getSystemSettings,
+  updateSystemSettings,
+  getAuditLogs,
 };

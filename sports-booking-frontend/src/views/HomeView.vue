@@ -3,10 +3,17 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import api from '../services/api'
 import { formatVND } from '../services/pricing'
+import { useToastStore } from '../stores/toast'
+import { requestBrowserGeolocation } from '../utils/geo'
 import GlassTiltVenueCard from '../components/common/GlassTiltVenueCard.vue'
 
 const router = useRouter()
+const toastStore = useToastStore()
 const venues = ref([])
+const recommendedVenues = ref([])
+const isPersonalizedVenues = ref(false)
+const locatingHomeGps = ref(false)
+const homeUserCoords = ref(null)
 const posts = ref([])
 const loadingVenues = ref(true)
 const defaultVenueImage = 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=85'
@@ -199,12 +206,42 @@ function selectSportQuick(sportName) {
   handleSearch()
 }
 
+async function fetchRecommendedVenues(coords = null) {
+  try {
+    const params = { limit: 4 }
+    if (coords) {
+      params.lat = coords.lat
+      params.lng = coords.lng
+    }
+    const { data } = await api.get('/recommendations/venues', { params })
+    recommendedVenues.value = data?.data?.venues || []
+    isPersonalizedVenues.value = Boolean(data?.data?.isPersonalized)
+  } catch {
+    recommendedVenues.value = []
+  }
+}
+
+async function locateAndRecommendVenues() {
+  locatingHomeGps.value = true
+  try {
+    const coords = await requestBrowserGeolocation()
+    homeUserCoords.value = coords
+    await fetchRecommendedVenues(coords)
+    toastStore.show('Đã cập nhật đề xuất sân thông minh theo tọa độ GPS hiện tại!', 'success', 3500)
+  } catch (err) {
+    toastStore.show(err.message || 'Không thể lấy vị trí hiện tại.', 'warning', 4000)
+  } finally {
+    locatingHomeGps.value = false
+  }
+}
+
 async function fetchInitialData() {
   loadingVenues.value = true
   try {
     const [venueRes, postRes] = await Promise.allSettled([
       api.get('/venues', { params: { limit: 100 } }),
       api.get('/posts', { params: { limit: 50 } }),
+      fetchRecommendedVenues(),
     ])
 
     if (venueRes.status === 'fulfilled') {
@@ -621,6 +658,44 @@ onUnmounted(() => {
     </header>
 
     
+    <section v-if="recommendedVenues.length" class="py-12 bg-gradient-to-b from-[#F3FCE0]/50 to-white border-y border-slate-200/80 px-4 sm:px-6 lg:px-8">
+      <div class="max-w-7xl mx-auto">
+        <div class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-slate-200/80 mb-8">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#76933d] mb-1">
+              <font-awesome-icon icon="fa-solid fa-wand-magic-sparkles" />
+              <span>{{ isPersonalizedVenues ? 'Cá nhân hóa đa tiêu chí & Haversine GPS' : 'Hệ thống Đề xuất Thông minh' }}</span>
+            </span>
+            <h2 class="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-slate-900">
+              Đề xuất sân phù hợp với bạn
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 rounded-xl border border-slate-900/15 bg-[#BEEA4E] hover:bg-[#b0df3c] px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition cursor-pointer"
+            :disabled="locatingHomeGps"
+            @click="locateAndRecommendVenues"
+          >
+            <font-awesome-icon
+              icon="fa-solid fa-location-crosshairs"
+              class="text-xs"
+              :class="{ 'animate-spin': locatingHomeGps }"
+            />
+            <span>{{ locatingHomeGps ? 'Đang định vị...' : homeUserCoords ? 'Đã xếp theo GPS gần tôi' : 'Gợi ý theo vị trí GPS của tôi' }}</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <GlassTiltVenueCard
+            v-for="rv in recommendedVenues"
+            :key="`rec-venue-${rv._id}`"
+            :venue="rv"
+          />
+        </div>
+      </div>
+    </section>
+
     <section class="py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       <div class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-slate-200 mb-8">
         <div>

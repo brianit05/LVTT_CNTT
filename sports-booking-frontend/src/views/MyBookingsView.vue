@@ -5,6 +5,7 @@ import api from "../services/api";
 import { formatVND } from "../services/pricing";
 import { useAuthStore } from "../stores/auth";
 import { useToastStore } from "../stores/toast";
+import BookingTicketModal from "../components/booking/BookingTicketModal.vue";
 
 const auth = useAuthStore();
 const toastStore = useToastStore();
@@ -28,9 +29,47 @@ const cancelReason = ref("");
 const cancelSubmitting = ref(false);
 
 const payingDepositId = ref(null);
+const showTicketModal = ref(false);
+const activeTicketBookingId = ref("");
+
+function openTicketModal(b) {
+  const targetId = b.bookings?.[0]?._id || b._id;
+  if (!targetId) return;
+  activeTicketBookingId.value = String(targetId);
+  showTicketModal.value = true;
+}
+
+async function handleReportDispute(b) {
+  const targetId = b.bookings?.[0]?._id || b._id;
+  if (!targetId) return;
+  const input = window.prompt(
+    'Mô tả lý do khiếu nại / yêu cầu hoàn tiền cọc gửi Ban quản trị PlayNEX (VD: Sân đóng cửa, trùng sân tại quầy, mưa ngập không thi đấu được...):',
+    ''
+  );
+  if (!input || !input.trim()) return;
+  try {
+    const { data } = await api.post(`/bookings/${targetId}/dispute`, {
+      reason: input.trim(),
+    });
+    toastStore.show(
+      data?.message || 'Đã gửi khiếu nại tới Ban quản trị thành công!',
+      'success',
+      5000,
+    );
+    await fetchBookings();
+  } catch (err) {
+    toastStore.show(
+      err.response?.data?.errors?.[0]?.msg ||
+        err.response?.data?.message ||
+        'Không thể gửi khiếu nại.',
+      'error',
+      5000,
+    );
+  }
+}
 
 async function payDepositVNPay(b) {
-  const bookingId = b._id || b.bookings?.[0]?._id;
+  const bookingId = b.bookings?.[0]?._id || b._id;
   if (!bookingId) return;
 
   payingDepositId.value = bookingId;
@@ -39,9 +78,17 @@ async function payDepositVNPay(b) {
       booking_id: bookingId,
       deposit_rate: b.deposit_rate || 0.3,
     });
-    if (data.success && data.data?.paymentUrl) {
-      toastStore.show('Đang chuyển hướng sang cổng thanh toán VNPay...', 'success', 4000);
-      window.location.href = data.data.paymentUrl;
+    if (data.success && data.data) {
+      toastStore.show('Đang chuyển hướng sang cổng thanh toán VNPay...', 'success', 3000);
+      router.push({
+        name: 'vnpay-checkout',
+        query: {
+          booking_id: bookingId,
+          amount: data.data.deposit_amount,
+          txnRef: data.data.txnRef,
+          paymentUrl: data.data.paymentUrl || '',
+        },
+      });
     }
   } catch (err) {
     toastStore.show(err.response?.data?.message || 'Không thể tạo liên kết thanh toán VNPay', 'error', 5000);
@@ -1326,11 +1373,39 @@ onMounted(fetchBookings);
                     >
                       Còn lại: {{ formatVND(b.total_price - b.deposit_amount) }}
                     </div>
+
+                    <div
+                      v-if="b.dispute_status === 'reported'"
+                      class="mt-1 text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-lg inline-block"
+                    >
+                      ⚠️ Đang chờ Admin xử lý khiếu nại
+                    </div>
+                    <div
+                      v-else-if="b.dispute_status === 'refunded'"
+                      class="mt-1 text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg inline-block"
+                    >
+                      ✓ Đã được chấp thuận hoàn cọc
+                    </div>
+                    <div
+                      v-else-if="b.dispute_status === 'rejected'"
+                      class="mt-1 text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-lg inline-block"
+                      :title="b.dispute_resolved_note"
+                    >
+                      Đã phản hồi khiếu nại
+                    </div>
                   </div>
                 </div>
 
                 <!-- Action Buttons -->
                 <div class="flex items-center gap-2 flex-wrap">
+                  <button
+                    v-if="(!b.dispute_status || b.dispute_status === 'none') && (b.deposit_paid || ['confirmed', 'cancelled'].includes(b.status))"
+                    type="button"
+                    class="rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-700 transition cursor-pointer"
+                    @click="handleReportDispute(b)"
+                  >
+                    Khiếu nại / Hoàn cọc
+                  </button>
                   <!-- Pay Deposit button if pending and not yet paid -->
                   <button
                     v-if="b.status === 'pending' && !b.deposit_paid"
@@ -1341,6 +1416,16 @@ onMounted(fetchBookings);
                   >
                     <i class="fa-solid fa-credit-card text-[11px]"></i>
                     <span>{{ payingDepositId === (b._id || b.bookings?.[0]?._id) ? 'Đang tạo link...' : 'Cọc VNPay ngay' }}</span>
+                  </button>
+
+                  <button
+                    v-if="['confirmed', 'completed'].includes(b.status)"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-[#BEEA4E] px-3.5 py-1.5 text-xs font-extrabold uppercase shadow-sm transition cursor-pointer"
+                    @click="openTicketModal(b)"
+                  >
+                    <font-awesome-icon icon="fa-solid fa-qrcode" class="text-[11px]" />
+                    <span>{{ b.checked_in ? 'Vé (Đã Check-in)' : 'Vé QR & Hóa đơn' }}</span>
                   </button>
 
                   <button
@@ -1487,5 +1572,8 @@ onMounted(fetchBookings);
         </div>
       </div>
     </Teleport>
+
+    <!-- Modal Vé Điện Tử QR Check-in & Xuất Hóa Đơn PDF -->
+    <BookingTicketModal v-model="showTicketModal" :booking-id="activeTicketBookingId" />
   </div>
 </template>

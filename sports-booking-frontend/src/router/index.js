@@ -162,11 +162,21 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 
-  const hasOwnerRole = auth.isOwner || auth.isAdmin || auth.user?.profile?.role === 'owner' || auth.user?.profile?.role === 'admin'
+  let hasOwnerRole = auth.isOwner || auth.isAdmin || auth.user?.profile?.role === 'owner' || auth.user?.profile?.role === 'admin'
   const hasAdminRole = auth.isAdmin || auth.user?.profile?.role === 'admin' || auth.user?.role === 'admin'
 
+  // Nếu người dùng vừa được Admin duyệt lên Chủ sân, làm mới thông tin từ máy chủ trước khi chặn truy cập /dashboard
+  if (to.meta.requiresOwner && !hasOwnerRole && auth.isAuthenticated) {
+    try {
+      await auth.refreshUser()
+      hasOwnerRole = auth.isOwner || auth.isAdmin || auth.user?.profile?.role === 'owner' || auth.user?.profile?.role === 'admin'
+    } catch {
+      // ignore
+    }
+  }
+
   if (to.meta.requiresOwner && !hasOwnerRole) {
-    return { name: 'home' }
+    return { name: 'owner-registration' }
   }
   if (to.meta.requiresAdmin && !hasAdminRole) {
     return { name: 'home' }

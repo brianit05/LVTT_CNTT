@@ -1,11 +1,13 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { getPriceForTime, formatVND } from '../services/pricing'
+import { getSocket, initializeSocket } from '../services/notificationSocket'
 import UserProfileModal from '../components/UserProfileModal.vue'
+import VenueMapCard from '../components/venue/VenueMapCard.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
@@ -43,8 +45,35 @@ const submittingRating = ref(false)
 // Payment & Deposit state
 const selectedPaymentMethod = ref('vnpay') // 'vnpay' | 'cash'
 const depositRate = ref(0.3) // 0.3 (30%) | 0.5 (50%) | 1.0 (100%)
+const replyDrafts = ref({})
+const replyingRatingId = ref(null)
 
-const HOURS = Array.from({ length: 18 }, (_, i) => i + 6)
+async function submitOwnerReply(rating) {
+  const draft = String(replyDrafts.value[rating._id] || '').trim()
+  if (!draft) {
+    toastStore.show('Vui lòng nhập nội dung phản hồi cho khách hàng.', 'warning', 3500)
+    return
+  }
+  replyingRatingId.value = rating._id
+  try {
+    const { data } = await api.patch(`/ratings/${rating._id}/reply`, { reply: draft })
+    rating.owner_reply = data?.data?.rating?.owner_reply || draft
+    rating.owner_replied_at = data?.data?.rating?.owner_replied_at || new Date().toISOString()
+    replyDrafts.value[rating._id] = ''
+    toastStore.show('Đã gửi phản hồi của Chủ sân thành công!', 'success', 4000)
+  } catch (err) {
+    toastStore.show(err.response?.data?.message || 'Không thể gửi phản hồi.', 'error', 4500)
+  } finally {
+    replyingRatingId.value = null
+  }
+}
+
+const HOURS = computed(() => {
+  const openH = Number(String(venue.value?.open_time || '06:00').split(':')[0]) || 6
+  let closeH = Number(String(venue.value?.close_time || '23:00').split(':')[0]) || 24
+  if (closeH <= openH) closeH = 24
+  return Array.from({ length: closeH - openH }, (_, i) => i + openH)
+})
 
 const orderedCourts = computed(() => {
   const list = [...courts.value]
@@ -416,7 +445,27 @@ async function loadAllData() {
   }
 }
 
-onMounted(loadAllData)
+function handleSlotReleased(payload) {
+  if (!payload || !venue.value) return
+  if (String(payload.venue_id) === String(venue.value._id)) {
+    fetchAvailability()
+  }
+}
+
+onMounted(() => {
+  loadAllData()
+  const sock = getSocket() || (auth.user ? initializeSocket(auth.user) : null)
+  if (sock) {
+    sock.on('slot_released', handleSlotReleased)
+  }
+})
+
+onUnmounted(() => {
+  const sock = getSocket()
+  if (sock) {
+    sock.off('slot_released', handleSlotReleased)
+  }
+})
 
 watch(
   () => props.id,
@@ -645,6 +694,9 @@ watch([selectedCourtId, selectedDate, bookingCount], fetchAvailability)
               </div>
             </section>
 
+            <!-- Interactive OpenStreetMap & Haversine Distance Card -->
+            <VenueMapCard :venue="venue" />
+
             <!-- Quick Updates / Promotions (if any) -->
             <section v-if="venue.quick_updates?.length" class="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-6 shadow-sm">
               <div class="flex items-center gap-2 pb-3 border-b border-emerald-200/60">
@@ -736,8 +788,42 @@ watch([selectedCourtId, selectedDate, bookingCount], fetchAvailability)
                     {{ r.comment }}
                   </p>
 
-                  <div class="mt-2 text-[10px] font-bold text-slate-400">
-                    {{ new Date(r.createdAt).toLocaleString('vi-VN') }}
+                  <div class="mt-2 text-[10px] font-bold text-slate-400 flex items-center justify-between">
+                    <span>{{ new Date(r.createdAt).toLocaleString('vi-VN') }}</span>
+                  </div>
+
+                  <!-- Phản hồi chính thức từ Chủ sân -->
+                  <div
+                    v-if="r.owner_reply"
+                    class="mt-3 rounded-xl border-l-4 border-[#96c421] bg-white p-3 shadow-2xs"
+                  >
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-emerald-800">
+                      <span>Phản hồi từ Chủ cơ sở sân</span>
+                      <span v-if="r.owner_replied_at" class="text-[10px] font-medium text-slate-400">
+                        {{ new Date(r.owner_replied_at).toLocaleDateString('vi-VN') }}
+                      </span>
+                    </div>
+                    <p class="mt-1 text-xs text-slate-700 font-medium leading-relaxed">
+                      {{ r.owner_reply }}
+                    </p>
+                  </div>
+
+                  <!-- Form dành riêng cho Chủ sân sở hữu cơ sở này để trả lời đánh giá -->
+                  <div v-else-if="isVenueOwner" class="mt-3 pt-2.5 border-t border-slate-200/70 flex gap-2">
+                    <input
+                      v-model="replyDrafts[r._id]"
+                      type="text"
+                      placeholder="Nhập phản hồi công khai của Chủ sân tới khách hàng..."
+                      class="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-[#96c421] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      class="rounded-xl bg-slate-950 hover:bg-[#BEEA4E] text-[#BEEA4E] hover:text-slate-950 px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer shrink-0"
+                      :disabled="replyingRatingId === r._id"
+                      @click="submitOwnerReply(r)"
+                    >
+                      {{ replyingRatingId === r._id ? 'Đang gửi...' : 'Phản hồi' }}
+                    </button>
                   </div>
                 </div>
               </div>

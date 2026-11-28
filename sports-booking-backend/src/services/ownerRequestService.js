@@ -1,37 +1,115 @@
+const mongoose = require('mongoose');
 const OwnerRequest = require('../models/OwnerRequest');
 const User = require('../models/User');
 const Venue = require('../models/Venue');
 const notificationService = require('./notificationService');
-
 const Profile = require('../models/Profile');
+const { ROLES, HTTP_STATUS } = require('../constants');
 
-const createRequest = async (userId, data) => {
+/**
+ * Kiểm tra chặt chẽ điều kiện nghiệp vụ khi tạo yêu cầu đối tác / đăng ký sân mới:
+ * - type === 'become_owner': Chỉ tài khoản 'player' mới được gửi (chặn nếu đã là 'owner' hoặc 'admin').
+ * - type === 'venue_registration': BẮT BUỘC tài khoản phải có role === 'owner', và venueId phải thuộc quyền sở hữu của chủ sân đó.
+ */
+const validateOwnerRequestEligibility = async (user, data) => {
+  if (!user || !user.isActive) {
+    const err = new Error('Tài khoản không hợp lệ hoặc đã bị khóa.');
+    err.statusCode = HTTP_STATUS.FORBIDDEN;
+    throw err;
+  }
+
+  if (data.type === 'become_owner') {
+    if (user.role === ROLES.OWNER || user.role === ROLES.ADMIN) {
+      const err = new Error('Tài khoản của bạn đã có quyền Chủ sân, không cần đăng ký lại.');
+      err.statusCode = HTTP_STATUS.BAD_REQUEST;
+      throw err;
+    }
+    return;
+  }
+
+  if (data.type === 'venue_registration') {
+    if (user.role !== ROLES.OWNER) {
+      const err = new Error('Chỉ tài khoản đã được duyệt làm Chủ sân mới được phép đăng ký cơ sở sân mới.');
+      err.statusCode = HTTP_STATUS.FORBIDDEN;
+      throw err;
+    }
+
+    const venueId = data.payload?.venueId || data.payload?.venue_id;
+    if (!venueId || !mongoose.Types.ObjectId.isValid(venueId)) {
+      const err = new Error('Thiếu mã cơ sở sân (venueId) hợp lệ cho yêu cầu đăng ký sân.');
+      err.statusCode = HTTP_STATUS.BAD_REQUEST;
+      throw err;
+    }
+
+    const venue = await Venue.findById(venueId).lean();
+    if (!venue) {
+      const err = new Error('Không tìm thấy cơ sở sân tương ứng.');
+      err.statusCode = HTTP_STATUS.NOT_FOUND;
+      throw err;
+    }
+
+    if (String(venue.owner_id) !== String(user._id)) {
+      const err = new Error('Bạn không phải chủ sở hữu của cơ sở sân này.');
+      err.statusCode = HTTP_STATUS.FORBIDDEN;
+      throw err;
+    }
+  }
+};
+
+const createRequest = async (userOrId, data) => {
+  const user =
+    userOrId && typeof userOrId === 'object' && userOrId.role
+      ? userOrId
+      : await User.findById(userOrId);
+
+  await validateOwnerRequestEligibility(user, data);
+  const userId = user._id;
+
   const duplicateQuery = {
     user_id: userId,
     type: data.type,
     status: 'pending',
   };
-  // Một chủ sân vẫn có thể đăng ký các cơ sở khác nhau, nhưng cùng một cơ sở
-  // không được gửi lại nhiều yêu cầu đang chờ duyệt.
-  if (data.type === 'venue_registration') duplicateQuery['payload.venueId'] = data.payload?.venueId;
 
-  const pendingRequest = await OwnerRequest.exists(duplicateQuery);
-  if (pendingRequest) {
-    const error = new Error('Bạn đã có một yêu cầu đang chờ xét duyệt.');
-    error.statusCode = 409;
-    throw error;
+  if (data.type === 'venue_registration') {
+    const venueId = data.payload?.venueId || data.payload?.venue_id;
+    duplicateQuery['payload.venueId'] = venueId;
+    // Idempotent: nếu POST /api/venues vừa tự động tạo bản ghi OwnerRequest cho venue này, trả về bản ghi sẵn có kèm cờ alreadyExisted
+    const existingVenueReq = await OwnerRequest.findOne(duplicateQuery);
+    if (existingVenueReq) {
+      existingVenueReq._alreadyExisted = true;
+      return existingVenueReq;
+    }
+  } else {
+    const pendingRequest = await OwnerRequest.exists(duplicateQuery);
+    if (pendingRequest) {
+      const error = new Error('Bạn đã có một yêu cầu làm Chủ sân đang chờ Ban quản trị xét duyệt.');
+      error.statusCode = HTTP_STATUS.CONFLICT;
+      throw error;
+    }
   }
 
   const request = await OwnerRequest.create({
     user_id: userId,
     type: data.type,
-    title: data.title || '',
+    title: data.title || (data.type === 'become_owner' ? 'Đăng ký làm chủ sân đối tác' : 'Đăng ký sân mới'),
     description: data.description || '',
     payload: data.payload || {},
     status: 'pending',
   });
 
   return request;
+};
+
+const listMyRequests = async (userId) => {
+  return OwnerRequest.find({ user_id: userId })
+    .sort({ createdAt: -1 })
+    .populate({
+      path: 'payload.venueId',
+      model: 'Venue',
+      select: 'name province region status createdAt',
+    })
+    .lean();
 };
 
 const listRequests = async () => {
@@ -55,11 +133,23 @@ const listRequests = async () => {
 };
 
 const reviewRequest = async (requestId, reviewerId, status, note) => {
+  if (!['approved', 'rejected'].includes(status)) {
+    const err = new Error("Trạng thái xét duyệt phải là 'approved' hoặc 'rejected'");
+    err.statusCode = HTTP_STATUS.BAD_REQUEST;
+    throw err;
+  }
+
   const request = await OwnerRequest.findById(requestId);
   if (!request) {
     const error = new Error('Không tìm thấy yêu cầu');
     error.statusCode = 404;
     throw error;
+  }
+
+  if (request.status !== 'pending') {
+    const err = new Error('Hồ sơ này đã được xét duyệt trước đó.');
+    err.statusCode = HTTP_STATUS.CONFLICT;
+    throw err;
   }
 
   request.status = status;
@@ -143,4 +233,10 @@ const reviewRequest = async (requestId, reviewerId, status, note) => {
   return request;
 };
 
-module.exports = { createRequest, listRequests, reviewRequest };
+module.exports = {
+  validateOwnerRequestEligibility,
+  createRequest,
+  listMyRequests,
+  listRequests,
+  reviewRequest,
+};

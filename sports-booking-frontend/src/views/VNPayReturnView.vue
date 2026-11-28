@@ -39,6 +39,7 @@ onMounted(() => {
 })
 
 const isSuccess = computed(() => Boolean(result.value?.isSuccess))
+const isCommissionSettlement = computed(() => Boolean(result.value?.isCommissionSettlement))
 const booking = computed(() => result.value?.booking)
 const depositAmount = computed(() => result.value?.amount || booking.value?.deposit_amount || 0)
 const remainingAmount = computed(() => {
@@ -93,11 +94,19 @@ function formatVNPayDate(dateStr) {
           </div>
 
           <h1 class="text-2xl font-black tracking-tight text-white">
-            {{ isSuccess ? 'Thanh Toán Cọc Thành Công!' : 'Thanh Toán Chưa Hoàn Tất' }}
+            <template v-if="isCommissionSettlement">
+              {{ isSuccess ? 'Quyết Toán Hoa Hồng Sàn Thành Công!' : 'Quyết Toán Hoa Hồng Chưa Hoàn Tất' }}
+            </template>
+            <template v-else>
+              {{ isSuccess ? 'Thanh Toán Cọc Thành Công!' : 'Thanh Toán Chưa Hoàn Tất' }}
+            </template>
           </h1>
 
           <p class="text-sm text-slate-400 max-w-md mx-auto">
-            <template v-if="isSuccess">
+            <template v-if="isSuccess && isCommissionSettlement">
+              {{ result?.settlement?.message || 'Khoản phí hoa hồng của các đơn đặt sân đã được đối soát và tất toán thành công qua cổng VNPay.' }}
+            </template>
+            <template v-else-if="isSuccess">
               Đơn đặt sân của bạn đã được xác nhận và cọc tiền thành công qua cổng thanh toán VNPay Sandbox.
             </template>
             <template v-else>
@@ -109,12 +118,12 @@ function formatVNPayDate(dateStr) {
         <!-- Details Box -->
         <div v-if="result" class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-5 space-y-3.5 text-sm">
           <div class="flex justify-between items-center pb-3 border-b border-slate-800">
-            <span class="text-slate-400">Mã đơn đặt sân:</span>
+            <span class="text-slate-400">{{ isCommissionSettlement ? 'Mã hồ sơ đối soát:' : 'Mã đơn đặt sân:' }}</span>
             <span class="font-mono font-bold text-emerald-400">#{{ result.bookingId ? result.bookingId.slice(-6).toUpperCase() : '---' }}</span>
           </div>
 
           <div class="flex justify-between items-center pb-3 border-b border-slate-800">
-            <span class="text-slate-400">Số tiền đã cọc qua VNPay:</span>
+            <span class="text-slate-400">{{ isCommissionSettlement ? 'Số tiền hoa hồng đã nộp:' : 'Số tiền đã cọc qua VNPay:' }}</span>
             <span class="font-extrabold text-base text-emerald-400">{{ formatVND(depositAmount) }}</span>
           </div>
 
@@ -156,11 +165,11 @@ function formatVNPayDate(dateStr) {
         <!-- Action Buttons -->
         <div class="flex flex-col sm:flex-row gap-3 pt-2">
           <RouterLink
-            to="/my-bookings"
+            :to="isCommissionSettlement ? '/dashboard' : '/my-bookings'"
             class="flex-1 text-center py-3 px-4 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2"
           >
             <i class="fa-solid fa-calendar-check"></i>
-            Xem lịch đặt sân của tôi
+            {{ isCommissionSettlement ? 'Quay lại Bảng quản lý Chủ sân' : 'Xem lịch đặt sân của tôi' }}
           </RouterLink>
 
           <RouterLink

@@ -263,26 +263,52 @@ watch(
                   </div>
                 </div>
 
-                <!-- Hạng thành viên / Hạng chủ sân Card (Riêng biệt) -->
-                <div class="rounded-2xl border border-slate-200 bg-gradient-to-r from-[#F3FCE0]/60 via-white to-slate-50 p-4 shadow-sm">
+                <!-- Hạng thành viên / Hạng chủ sân & Chỉ số Uy tín (Tính toán tự động) -->
+                <div class="rounded-2xl border border-slate-200 bg-gradient-to-r from-[#F3FCE0]/80 via-white to-slate-50 p-4 shadow-sm space-y-2.5">
                   <div class="flex items-center justify-between gap-3">
                     <div class="flex items-center gap-2.5 min-w-0">
-                      <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-[#BEEA4E] text-slate-950 text-xs shadow-sm border border-slate-900/10 shrink-0">
-                        <font-awesome-icon :icon="userData.role === 'owner' ? 'fa-solid fa-trophy' : 'fa-solid fa-medal'" />
+                      <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#BEEA4E] text-slate-950 text-xs shadow-sm border border-slate-900/10 shrink-0">
+                        <font-awesome-icon :icon="userData.role === 'owner' ? 'fa-solid fa-trophy' : 'fa-solid fa-star'" />
                       </span>
                       <div class="min-w-0">
                         <span class="text-[11px] font-extrabold uppercase tracking-wide text-slate-900 block truncate">
-                          {{ membershipTier?.name || (userData.role === 'owner' ? 'Hạng chủ sân: Tiêu chuẩn (Chưa phân hạng)' : 'Hạng thành viên: Chưa phân hạng') }}
+                          {{ membershipTier?.name || 'Thành viên PlayNEX' }}
                         </span>
-                        <p class="text-[10px] text-slate-500 font-medium mt-0.5 leading-snug">
-                          {{ membershipTier?.description || 'Chức năng phân hạng chưa được cài đặt trong hệ thống PlayNEX.' }}
+                        <p class="text-[10px] text-slate-600 font-medium mt-0.5 leading-snug">
+                          {{ membershipTier?.description }}
                         </p>
                       </div>
                     </div>
 
-                    <span class="rounded-lg bg-slate-100 border border-slate-200 px-2 py-1 text-[10px] font-bold text-slate-600 shrink-0">
-                      Chưa phân hạng
-                    </span>
+                    <div class="text-right shrink-0 space-y-1">
+                      <span
+                        class="inline-block rounded-lg px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider border"
+                        :class="[
+                          ['diamond', 'platinum_partner'].includes(membershipTier?.code)
+                            ? 'bg-cyan-100 text-cyan-900 border-cyan-300'
+                            : ['gold', 'gold_partner'].includes(membershipTier?.code)
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : ['silver', 'verified_partner'].includes(membershipTier?.code)
+                                ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                                : 'bg-[#BEEA4E]/60 text-slate-900 border-slate-900/15'
+                        ]"
+                      >
+                        {{ membershipTier?.badge || 'Tân binh' }}
+                      </span>
+                      <div v-if="membershipTier?.trustScore !== undefined" class="text-[10px] font-mono font-bold text-emerald-700">
+                        Uy tín: {{ membershipTier.trustScore }}%
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Thanh tiến trình thăng hạng -->
+                  <div v-if="membershipTier?.progressPercent !== undefined" class="space-y-1">
+                    <div class="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        class="h-full rounded-full bg-gradient-to-r from-[#76933d] to-[#BEEA4E] transition-all duration-500"
+                        :style="{ width: `${membershipTier.progressPercent}%` }"
+                      ></div>
+                    </div>
                   </div>
                 </div>
 

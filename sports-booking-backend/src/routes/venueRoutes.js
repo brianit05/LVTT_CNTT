@@ -25,13 +25,13 @@ router.get('/mine', protect, authorize(ROLES.OWNER, ROLES.ADMIN), venueControlle
 router.get('/:id', venueController.getVenue);
 router.get('/:venueId/courts', courtController.listCourtsByVenue);
 
-// ----- Owner -----
+// ----- Owner (Chỉ Chủ sân sở hữu trực tiếp mới được sửa giá, cấu hình cơ sở và thêm sân con) -----
 router.post('/', protect, authorize(ROLES.OWNER), validate(createVenueValidation), venueController.createVenue);
 
 router.put(
   '/:id',
   protect,
-  authorize(ROLES.OWNER, ROLES.ADMIN),
+  authorize(ROLES.OWNER),
   checkOwnership(Venue),
   validate(updateVenueValidation),
   venueController.updateVenue
@@ -40,7 +40,7 @@ router.put(
 router.delete(
   '/:id',
   protect,
-  authorize(ROLES.OWNER, ROLES.ADMIN),
+  authorize(ROLES.OWNER),
   checkOwnership(Venue),
   venueController.deleteVenue
 );
@@ -48,7 +48,7 @@ router.delete(
 router.post(
   '/:venueId/courts',
   protect,
-  authorize(ROLES.OWNER, ROLES.ADMIN),
+  authorize(ROLES.OWNER),
   checkOwnership(Venue, { paramName: 'venueId' }),
   validate(createCourtValidation),
   courtController.createCourt

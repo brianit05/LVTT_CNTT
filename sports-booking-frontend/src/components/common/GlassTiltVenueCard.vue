@@ -114,11 +114,18 @@ const lowestPrice = computed(() => {
         />
         <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent"></div>
 
-        <!-- Rating Badge (Popped 3D Layer) -->
-        <div class="absolute top-3 right-3 z-20 layer-pop-3d">
+        <!-- Rating & Match Score Badges (Popped 3D Layer) -->
+        <div class="absolute top-3 right-3 z-20 layer-pop-3d flex flex-col items-end gap-1.5">
           <span class="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-black text-slate-900 shadow-md backdrop-blur border border-white/60">
             <font-awesome-icon icon="fa-solid fa-star" class="text-amber-500 text-[10px]" />
             <span>{{ Number(venue.rating || 5.0).toFixed(1) }}</span>
+          </span>
+          <span
+            v-if="venue.matchScore"
+            class="inline-flex items-center gap-1 rounded-full bg-[#BEEA4E] px-2.5 py-0.5 text-[10px] font-black text-slate-950 shadow-md border border-slate-950/15"
+          >
+            <font-awesome-icon icon="fa-solid fa-wand-magic-sparkles" class="text-[9px]" />
+            <span>Phù hợp {{ venue.matchScore }}%</span>
           </span>
         </div>
 
@@ -140,11 +147,17 @@ const lowestPrice = computed(() => {
         </div>
 
         <!-- Location Bottom Strip -->
-        <div class="absolute bottom-2.5 left-3 right-3 z-10">
+        <div class="absolute bottom-2.5 left-3 right-3 z-10 flex items-center justify-between gap-2">
           <p class="text-[11px] font-bold text-white/95 flex items-center gap-1.5 truncate drop-shadow">
             <font-awesome-icon icon="fa-solid fa-location-dot" class="text-[#BEEA4E] text-[11px]" />
             <span>{{ venue.province || venue.region || 'Toàn quốc' }}</span>
           </p>
+          <span
+            v-if="typeof venue.distanceKm === 'number'"
+            class="shrink-0 rounded-full bg-emerald-500/90 px-2 py-0.5 text-[10px] font-extrabold text-white backdrop-blur shadow-sm"
+          >
+            {{ venue.distanceKm }} km
+          </span>
         </div>
       </div>
 
@@ -157,6 +170,14 @@ const lowestPrice = computed(() => {
 
           <p class="mt-1 text-xs text-slate-500 line-clamp-1">
             {{ venue.detailed_address || venue.address || 'Khu phức hợp thể thao chất lượng cao' }}
+          </p>
+
+          <p
+            v-if="venue.matchReasons?.length"
+            class="mt-2 inline-flex items-center gap-1 rounded-md bg-[#F3FCE0] border border-[#BEEA4E]/60 px-2 py-0.5 text-[10px] font-bold text-slate-800 line-clamp-1"
+          >
+            <font-awesome-icon icon="fa-solid fa-wand-magic-sparkles" class="text-[9px] text-[#76933d]" />
+            <span>{{ venue.matchReasons[0] }}</span>
           </p>
 
           <!-- Highlights pill row -->

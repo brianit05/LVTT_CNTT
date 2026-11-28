@@ -20,7 +20,8 @@ const createCourt = async (req, res, next) => {
 // @access  Public
 const listCourtsByVenue = async (req, res, next) => {
   try {
-    const courts = await courtService.listCourtsByVenue(req.params.venueId);
+    const includeInactive = req.query.includeInactive === 'true';
+    const courts = await courtService.listCourtsByVenue(req.params.venueId, { includeInactive });
     res.status(200).json({ success: true, data: { courts } });
   } catch (err) {
     next(err);
@@ -75,4 +76,15 @@ const getAvailability = async (req, res, next) => {
   }
 };
 
-module.exports = { createCourt, listCourtsByVenue, getCourt, updateCourt, deleteCourt, getAvailability };
+// @route   PATCH /api/courts/:id/toggle-status
+// @access  Private (owner của venue cha hoặc admin)
+const toggleCourtStatus = async (req, res, next) => {
+  try {
+    const court = await courtService.updateCourt(req.court, { isActive: !req.court.isActive });
+    res.status(200).json({ success: true, message: 'Đã cập nhật trạng thái sân con', data: { court } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = { createCourt, listCourtsByVenue, getCourt, updateCourt, toggleCourtStatus, deleteCourt, getAvailability };

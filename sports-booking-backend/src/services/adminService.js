@@ -9,6 +9,8 @@ const OwnerRequest = require('../models/OwnerRequest');
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
 const notificationService = require('./notificationService');
+const auditService = require('./auditService');
+const systemSettingService = require('./systemSettingService');
 
 const PLATFORM_COMMISSION_RATE = 0.05;
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -396,11 +398,152 @@ const getUserDetail = async (id) => {
 };
 
 const getOwners = async () => {
+  const { commissionRate, maxUnsettledCommissionVnd } = await systemSettingService.getPlatformSettings();
   const owners = await User.find({ role: 'owner' }).sort({ createdAt: -1 }).lean();
-  return owners.map((owner) => ({
-    ...owner,
-    isActive: owner.isActive !== false,
-  }));
+  if (!owners.length) return [];
+
+  const ownerIds = owners.map((o) => o._id);
+  const venues = await Venue.find({ owner_id: { $in: ownerIds } }).select('_id owner_id name status').lean();
+
+  const venueIds = venues.map((v) => v._id);
+  const bookings = venueIds.length
+    ? await Booking.find({
+        venue_id: { $in: venueIds },
+        is_walk_in: { $ne: true },
+        status: { $in: ['confirmed', 'completed'] },
+      })
+        .select('venue_id total_price commission_amount commission_paid_to_system status')
+        .lean()
+    : [];
+
+  const venuesByOwner = new Map();
+  const ownerByVenue = new Map();
+  venues.forEach((v) => {
+    const oid = String(v.owner_id);
+    ownerByVenue.set(String(v._id), oid);
+    if (!venuesByOwner.has(oid)) venuesByOwner.set(oid, []);
+    venuesByOwner.get(oid).push(v);
+  });
+
+  const ledgerByOwner = new Map();
+  bookings.forEach((b) => {
+    const oid = ownerByVenue.get(String(b.venue_id));
+    if (!oid) return;
+    if (!ledgerByOwner.has(oid)) {
+      ledgerByOwner.set(oid, {
+        grossRevenue: 0,
+        settledCommission: 0,
+        unsettledCommission: 0,
+        unsettledBookingsCount: 0,
+      });
+    }
+    const acc = ledgerByOwner.get(oid);
+    const price = Number(b.total_price || 0);
+    acc.grossRevenue += price;
+    if (b.commission_paid_to_system) {
+      acc.settledCommission += Number(b.commission_amount || Math.round(price * commissionRate));
+    } else {
+      acc.unsettledCommission += Math.round(price * commissionRate);
+      acc.unsettledBookingsCount += 1;
+    }
+  });
+
+  return owners.map((owner) => {
+    const oid = String(owner._id);
+    const ownerVenues = venuesByOwner.get(oid) || [];
+    const ledger = ledgerByOwner.get(oid) || {
+      grossRevenue: 0,
+      settledCommission: 0,
+      unsettledCommission: 0,
+      unsettledBookingsCount: 0,
+    };
+    return {
+      ...owner,
+      isActive: owner.isActive !== false,
+      venueCount: ownerVenues.length,
+      approvedVenueCount: ownerVenues.filter((v) => v.status === 'approved').length,
+      grossRevenue: ledger.grossRevenue,
+      settledCommission: ledger.settledCommission,
+      unsettledCommission: ledger.unsettledCommission,
+      unsettledBookingsCount: ledger.unsettledBookingsCount,
+      maxUnsettledCommissionVnd,
+      isOverDebtLimit: ledger.unsettledCommission >= maxUnsettledCommissionVnd,
+    };
+  });
+};
+
+const handleOwnerDebtAction = async (ownerId, action, reason = '', adminUser = null) => {
+  const owner = await User.findById(ownerId);
+  if (!owner || owner.role !== 'owner') {
+    const err = new Error('Không tìm thấy tài khoản Chủ sân');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (action === 'remind') {
+    await notificationService.createNotification({
+      user_id: owner._id,
+      type: 'COMMISSION_REMINDER',
+      title: 'Nhắc nhở quyết toán phí hoa hồng sàn PlayNEX',
+      message:
+        reason ||
+        'Khoản phí hoa hồng sàn chưa quyết toán của bạn đã đến kỳ đối soát. Vui lòng truy cập Bảng quản lý sân để nộp qua VNPay nhằm tránh gián đoạn hiển thị cơ sở.',
+      targetId: owner._id,
+      targetUrl: '/dashboard',
+      actorId: adminUser?._id || null,
+      actorName: 'Ban quản trị PlayNEX',
+      metadata: { action: 'remind' },
+    });
+
+    await auditService.recordAuditLog({
+      adminUser,
+      action: 'REMIND_OWNER_COMMISSION',
+      targetType: 'owner',
+      targetId: owner._id,
+      summary: `Gửi thông báo nhắc nợ hoa hồng tới Chủ sân ${owner.name} (${owner.email})`,
+      metadata: { reason },
+    });
+
+    return { message: `Đã gửi thông báo nhắc quyết toán hoa hồng tới Chủ sân ${owner.name}!` };
+  }
+
+  if (action === 'lock_venues') {
+    const lockReason = reason || 'Tạm khóa hiển thị do nợ phí hoa hồng sàn quá hạn mức đối soát';
+    const result = await Venue.updateMany(
+      { owner_id: owner._id, status: 'approved' },
+      { $set: { status: 'locked' } }
+    );
+
+    await notificationService.createNotification({
+      user_id: owner._id,
+      type: 'VENUE_REJECTED',
+      title: 'Tạm khóa cơ sở sân do quá hạn công nợ hoa hồng',
+      message: `Các cơ sở sân của bạn đã bị tạm khóa hiển thị công khai. Lý do: ${lockReason}. Vui lòng hoàn tất quyết toán hoa hồng tại Bảng quản lý sân để mở lại.`,
+      targetId: owner._id,
+      targetUrl: '/dashboard',
+      actorId: adminUser?._id || null,
+      actorName: 'Ban quản trị PlayNEX',
+      metadata: { action: 'lock_venues', lockedCount: result.modifiedCount, reason: lockReason },
+    });
+
+    await auditService.recordAuditLog({
+      adminUser,
+      action: 'LOCK_OVERDUE_OWNER_VENUES',
+      targetType: 'owner',
+      targetId: owner._id,
+      summary: `Tạm khóa ${result.modifiedCount} cơ sở sân của Chủ sân ${owner.name} do nợ phí hoa hồng`,
+      metadata: { lockedCount: result.modifiedCount, reason: lockReason },
+    });
+
+    return {
+      lockedCount: result.modifiedCount,
+      message: `Đã tạm khóa ${result.modifiedCount} cơ sở sân của Chủ sân ${owner.name} và gửi thông báo chế tài công nợ.`,
+    };
+  }
+
+  const err = new Error('Hành động xử lý công nợ không hợp lệ (chỉ hỗ trợ remind hoặc lock_venues)');
+  err.statusCode = 400;
+  throw err;
 };
 
 const getOwnerDetail = async (id) => {
@@ -440,6 +583,7 @@ const getVenueDetail = async (id) => {
 
 // Bookings Management
 const getBookings = async () => {
+  const { commissionRate } = await systemSettingService.getPlatformSettings();
   const bookings = await Booking.find()
     .sort({ createdAt: -1 })
     .populate('user_id', 'name email phone avatar')
@@ -449,7 +593,7 @@ const getBookings = async () => {
 
   return bookings.map((b) => ({
     ...b,
-    commission: Number(b.total_price || 0) * PLATFORM_COMMISSION_RATE,
+    commission: b.is_walk_in ? 0 : Math.round(Number(b.total_price || 0) * commissionRate),
   }));
 };
 
@@ -466,6 +610,14 @@ const getBookingDetail = async (id) => {
 };
 
 const updateBookingStatus = async (id, status, cancel_reason = '', reviewerUser = null) => {
+  if (status === 'confirmed') {
+    const err = new Error(
+      'Quản trị viên không xác nhận nhận khách thay Chủ sân. Chỉ Chủ sân trực tiếp vận hành mới được xác nhận đơn pending.'
+    );
+    err.statusCode = 403;
+    throw err;
+  }
+
   const booking = await Booking.findById(id);
   if (!booking) return null;
 
@@ -475,44 +627,124 @@ const updateBookingStatus = async (id, status, cancel_reason = '', reviewerUser 
   }
   await booking.save();
 
+  await auditService.recordAuditLog({
+    adminUser: reviewerUser,
+    action: `BOOKING_${String(status).toUpperCase()}`,
+    targetType: 'booking',
+    targetId: booking._id,
+    summary: `Cập nhật trạng thái đơn #${String(booking._id).slice(-6).toUpperCase()} sang ${status}`,
+    metadata: { status, cancel_reason },
+  });
+
   // Gửi thông báo cho khách hàng
   try {
     const isCancelled = status === 'cancelled';
-    const isConfirmed = status === 'confirmed';
     const isCompleted = status === 'completed';
 
     let title = 'Cập nhật trạng thái đơn đặt sân';
     let message = `Đơn đặt sân của bạn đã được Admin cập nhật sang trạng thái: ${status}`;
 
     if (isCancelled) {
-      title = 'Đơn đặt sân đã bị hủy';
+      title = 'Đơn đặt sân đã bị hủy bởi Quản trị viên';
       message = `Đơn đặt sân của bạn đã bị hủy.${cancel_reason ? ` Lý do: ${cancel_reason}` : ''}`;
-    } else if (isConfirmed) {
-      title = 'Đơn đặt sân đã được xác nhận';
-      message = 'Đơn đặt sân của bạn đã được xác nhận thành công.';
     } else if (isCompleted) {
       title = 'Đơn đặt sân đã hoàn tất';
       message = 'Đơn đặt sân của bạn đã hoàn tất. Cảm ơn bạn đã sử dụng dịch vụ!';
     }
 
-    await notificationService.createNotification({
-      user_id: booking.user_id,
-      type: isCancelled ? 'BOOKING_CANCELLED' : isConfirmed ? 'BOOKING_CONFIRMED' : 'BOOKING_COMPLETED',
-      title,
-      message,
-      targetId: booking._id,
-      targetUrl: '/my-bookings',
-      actorId: reviewerUser?._id || null,
-      actorName: 'Admin',
-      metadata: {
-        bookingId: booking._id,
-        status,
-        reason: cancel_reason,
-      },
-    });
+    if (!booking.is_walk_in) {
+      await notificationService.createNotification({
+        user_id: booking.user_id,
+        type: isCancelled ? 'BOOKING_CANCELLED' : 'BOOKING_COMPLETED',
+        title,
+        message,
+        targetId: booking._id,
+        targetUrl: '/my-bookings',
+        actorId: reviewerUser?._id || null,
+        actorName: 'Admin',
+        metadata: {
+          bookingId: booking._id,
+          status,
+          reason: cancel_reason,
+        },
+      });
+    }
   } catch (notifErr) {
     console.error('Lỗi tạo notification khi cập nhật booking:', notifErr);
   }
+
+  return booking;
+};
+
+const resolveBookingDispute = async (id, resolution, note = '', adminUser = null) => {
+  if (!['refund', 'reject'].includes(resolution)) {
+    const err = new Error("resolution phải là 'refund' (chấp nhận hoàn cọc) hoặc 'reject' (từ chối khiếu nại)");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const booking = await Booking.findById(id).populate('venue_id', 'name owner_id');
+  if (!booking) {
+    const err = new Error('Không tìm thấy đơn đặt sân cần xử lý khiếu nại');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const now = new Date();
+  const cleanNote = String(note || '').trim();
+  const isRefund = resolution === 'refund';
+
+  const updateFields = isRefund
+    ? {
+        dispute_status: 'refunded',
+        dispute_resolved_note: cleanNote || 'Ban quản trị xác nhận sự cố từ phía sân và hoàn tiền cọc cho khách hàng.',
+        refunded_at: now,
+        status: 'cancelled',
+        cancel_reason: `Giải quyết khiếu nại — Hoàn cọc: ${cleanNote || 'Theo quyết định của Ban quản trị PlayNEX'}`,
+      }
+    : {
+        dispute_status: 'rejected',
+        dispute_resolved_note: cleanNote || 'Không đủ căn cứ hoàn cọc theo quy định đặt sân.',
+      };
+
+  if (booking.group_id) {
+    await Booking.updateMany({ group_id: booking.group_id }, { $set: updateFields });
+  } else {
+    Object.assign(booking, updateFields);
+    await booking.save();
+  }
+  Object.assign(booking, updateFields);
+
+  try {
+    await notificationService.createNotification({
+      user_id: booking.user_id,
+      type: 'DISPUTE_RESOLVED',
+      title: isRefund ? 'Khiếu nại được chấp thuận — Đã xác nhận hoàn cọc' : 'Kết quả xử lý khiếu nại đơn đặt sân',
+      message: isRefund
+        ? `Ban quản trị PlayNEX đã chấp thuận khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${booking.venue_id?.name || 'Cơ sở'}" và xác nhận hoàn tiền cọc. Ghi chú: ${booking.dispute_resolved_note}`
+        : `Khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()} đã được phản hồi: ${booking.dispute_resolved_note}`,
+      targetId: booking._id,
+      targetUrl: '/my-bookings',
+      actorId: adminUser?._id || null,
+      actorName: 'Ban quản trị PlayNEX',
+      metadata: {
+        bookingId: booking._id,
+        resolution,
+        note: booking.dispute_resolved_note,
+      },
+    });
+  } catch (err) {
+    console.error('Lỗi gửi thông báo giải quyết khiếu nại:', err.message);
+  }
+
+  await auditService.recordAuditLog({
+    adminUser,
+    action: isRefund ? 'DISPUTE_APPROVE_REFUND' : 'DISPUTE_REJECT',
+    targetType: 'booking',
+    targetId: booking._id,
+    summary: `${isRefund ? 'Chấp thuận hoàn cọc' : 'Từ chối khiếu nại'} cho đơn #${String(booking._id).slice(-6).toUpperCase()}`,
+    metadata: { resolution, note: booking.dispute_resolved_note },
+  });
 
   return booking;
 };
@@ -544,7 +776,7 @@ const getRequestDetail = async (id) => {
   return response;
 };
 
-const toggleUserStatus = async (id, explicitIsActive) => {
+const toggleUserStatus = async (id, explicitIsActive, adminUser = null) => {
   const user = await User.findById(id);
   if (!user) return null;
 
@@ -555,6 +787,16 @@ const toggleUserStatus = async (id, explicitIsActive) => {
   }
 
   await user.save();
+
+  await auditService.recordAuditLog({
+    adminUser,
+    action: user.isActive ? 'UNLOCK_USER' : 'LOCK_USER',
+    targetType: user.role === 'owner' ? 'owner' : 'user',
+    targetId: user._id,
+    summary: `${user.isActive ? 'Mở khóa' : 'Khóa'} tài khoản ${user.name} (${user.email})`,
+    metadata: { isActive: user.isActive, role: user.role },
+  });
+
   return user;
 };
 
@@ -564,6 +806,15 @@ const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
 
   venue.status = status;
   await venue.save();
+
+  await auditService.recordAuditLog({
+    adminUser: reviewerUser,
+    action: `VENUE_${String(status).toUpperCase()}`,
+    targetType: 'venue',
+    targetId: venue._id,
+    summary: `Chuyển trạng thái cơ sở sân "${venue.name}" sang ${status}`,
+    metadata: { status, reason },
+  });
 
   // Đồng bộ trạng thái của OwnerRequest liên quan và đánh dấu đã đọc thông báo Admin
   try {
@@ -626,6 +877,38 @@ const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
   return venue;
 };
 
+const recordRequestReviewAudit = async (request, status, note, adminUser) => {
+  await auditService.recordAuditLog({
+    adminUser,
+    action: status === 'approved' ? 'APPROVE_OWNER_REQUEST' : 'REJECT_OWNER_REQUEST',
+    targetType: 'owner_request',
+    targetId: request?._id,
+    summary: `${status === 'approved' ? 'Phê duyệt' : 'Từ chối'} hồ sơ ${request?.type === 'become_owner' ? 'nâng cấp Chủ sân' : 'đăng ký cơ sở sân'}`,
+    metadata: { type: request?.type, status, note },
+  });
+};
+
+const getSystemSettings = async () => {
+  return systemSettingService.getPlatformSettings();
+};
+
+const updateSystemSettings = async (updates, adminUser) => {
+  const settings = await systemSettingService.updatePlatformSettings(updates, adminUser?._id);
+  await auditService.recordAuditLog({
+    adminUser,
+    action: 'UPDATE_SYSTEM_SETTINGS',
+    targetType: 'system_setting',
+    targetId: 'platform_config',
+    summary: `Cập nhật tham số vận hành sàn (Hoa hồng: ${Math.round(settings.commissionRate * 100)}%, Giữ chỗ VNPay: ${settings.vnpayHoldMinutes} phút)`,
+    metadata: updates,
+  });
+  return settings;
+};
+
+const getAuditLogs = async (options) => {
+  return auditService.listAuditLogs(options);
+};
+
 const getComments = async (search = '') => {
   const query = {};
   if (search && search.trim()) {
@@ -664,6 +947,15 @@ const deleteCommentAdmin = async (commentId, reason = '', reviewerUser = null) =
   await comment.deleteOne();
   await Post.findByIdAndUpdate(comment.post_id, { $inc: { commentCount: -1 } });
 
+  await auditService.recordAuditLog({
+    adminUser: reviewerUser,
+    action: 'DELETE_COMMENT',
+    targetType: 'comment',
+    targetId: comment._id,
+    summary: `Xóa bình luận vi phạm của ${comment.user_id?.name || 'người dùng'}`,
+    metadata: { reason },
+  });
+
   if (comment.user_id) {
     try {
       await notificationService.createNotification({
@@ -694,15 +986,21 @@ module.exports = {
   getUserDetail,
   getOwners,
   getOwnerDetail,
+  handleOwnerDebtAction,
   getVenues,
   getVenueDetail,
   getBookings,
   getBookingDetail,
   updateBookingStatus,
+  resolveBookingDispute,
   getRequests,
   getRequestDetail,
   toggleUserStatus,
   updateVenueStatus,
+  recordRequestReviewAudit,
+  getSystemSettings,
+  updateSystemSettings,
+  getAuditLogs,
   getComments,
   deleteCommentAdmin,
 };

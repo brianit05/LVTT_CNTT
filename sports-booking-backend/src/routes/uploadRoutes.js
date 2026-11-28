@@ -38,7 +38,19 @@ const upload = multer({
   },
 });
 
-router.post('/', protect, upload.array('files', 10), (req, res) => {
+const rejectUnauthorizedVenueUpload = (req, res, next) => {
+  const prefix = String(req.query.prefix || '').toLowerCase();
+  const isVenueAsset = prefix.includes('venue') || prefix.includes('license');
+  if (isVenueAsset && req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+    return res.status(403).json({
+      success: false,
+      message: 'Chỉ tài khoản Chủ sân mới được phép tải lên hình ảnh và giấy phép cơ sở sân.',
+    });
+  }
+  return next();
+};
+
+router.post('/', protect, rejectUnauthorizedVenueUpload, upload.array('files', 10), (req, res) => {
   const files = req.files || [];
   // Trả về relative path — frontend dùng Vite proxy để load ảnh qua cùng origin
   // (hoặc dùng SERVER_URL để tạo absolute URL nếu cần cho production)

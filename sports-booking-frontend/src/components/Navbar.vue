@@ -114,10 +114,17 @@ const toggleNotifDropdown = () => {
   }
 }
 
-const handleNotifClick = (notif) => {
+const handleNotifClick = async (notif) => {
   notifDropdownOpen.value = false
   if (!notif.isRead) {
     notificationStore.markAsRead(notif._id)
+  }
+  if (notif.type === 'REQUEST_APPROVED' || notif.type === 'VENUE_APPROVED') {
+    try {
+      await auth.refreshUser()
+    } catch {
+      // ignore
+    }
   }
   let url = notif.targetUrl
   if (url === '/admin/posts' || url?.startsWith('/admin/posts/')) {

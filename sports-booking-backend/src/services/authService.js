@@ -114,17 +114,33 @@ const updateUserProfile = async (userId, profileData) => {
     profile.full_name = profileData.name;
   }
   if (profileData.phone !== undefined) {
-    user.phone = profileData.phone;
-    profile.phone = profileData.phone;
+    const cleanPhone = String(profileData.phone || '').replace(/[\s.-]/g, '');
+    user.phone = cleanPhone || undefined;
+    profile.phone = cleanPhone;
   }
   if (profileData.avatar !== undefined) {
     user.avatar = profileData.avatar;
     profile.avatar = profileData.avatar;
   }
-  if (profileData.birth_year !== undefined) profile.birth_year = profileData.birth_year;
-  if (profileData.gender !== undefined) profile.gender = profileData.gender;
+  if (profileData.birth_year !== undefined) {
+    profile.birth_year =
+      profileData.birth_year === '' || profileData.birth_year === null
+        ? undefined
+        : Number(profileData.birth_year);
+  }
+  if (profileData.gender !== undefined) {
+    const genderMap = {
+      Nam: 'male',
+      Nữ: 'female',
+      Khác: 'other',
+      'Không tiết lộ': 'prefer_not_to_say',
+    };
+    profile.gender = genderMap[profileData.gender] || profileData.gender || 'prefer_not_to_say';
+  }
   if (profileData.address !== undefined) profile.address = profileData.address;
-  if (profileData.interests !== undefined) profile.interests = profileData.interests;
+  if (Array.isArray(profileData.interests)) {
+    profile.interests = profileData.interests.map((s) => String(s).trim()).filter(Boolean);
+  }
   // Bảo mật: Tuyệt đối KHÔNG cho phép cập nhật role hoặc permissions qua API cập nhật hồ sơ cá nhân
 
   await user.save();

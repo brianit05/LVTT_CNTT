@@ -447,18 +447,8 @@ function isHighlightField(label) {
             </button>
           </template>
 
-          <!-- Booking Actions -->
+          <!-- Booking Actions (Admin chỉ can thiệp hủy đơn hoặc giải quyết khiếu nại, không duyệt hộ Chủ sân) -->
           <template v-else-if="selectedDetail.type === 'booking'">
-            <button
-              v-if="selectedDetail.item.status === 'pending'"
-              type="button"
-              class="rounded-xl bg-[#BEEA4E] hover:bg-[#b0df3c] text-slate-950 px-4 py-2 text-xs font-black uppercase shadow-sm border border-slate-900/10 transition cursor-pointer"
-              :disabled="actionLoadingId === selectedDetail.item._id"
-              @click="emit('updateBookingStatus', selectedDetail.item._id, 'confirmed')"
-            >
-              <font-awesome-icon icon="fa-solid fa-check" class="mr-1" />
-              <span>Xác nhận đơn</span>
-            </button>
             <button
               v-if="['pending', 'confirmed'].includes(selectedDetail.item.status)"
               type="button"

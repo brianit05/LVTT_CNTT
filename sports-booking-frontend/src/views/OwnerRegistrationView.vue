@@ -12,15 +12,43 @@ const loading = ref(true);
 const submittingOwner = ref(false);
 const submittingVenue = ref(false);
 const isOwnerFromApi = ref(false);
+const myRequests = ref([]);
+
+// Chỉ tài khoản có vai trò 'owner' mới được phép đăng ký cơ sở sân mới
 const isOwner = computed(
-  () =>
-    auth.user?.role === "owner" ||
-    auth.user?.role === "admin" ||
-    isOwnerFromApi.value,
+  () => auth.user?.role === "owner" || isOwnerFromApi.value,
+);
+const isAdminAccount = computed(() => auth.user?.role === "admin");
+
+const pendingBecomeOwnerRequest = computed(() =>
+  myRequests.value.find(
+    (r) => r.type === "become_owner" && r.status === "pending",
+  ) || null,
+);
+
+const latestRejectedBecomeOwnerRequest = computed(() =>
+  myRequests.value.find(
+    (r) => r.type === "become_owner" && r.status === "rejected",
+  ) || null,
 );
 
 // Modal State
 const showVenueModal = ref(false);
+
+function openVenueModal() {
+  if (!isOwner.value) {
+    toastStore.show(
+      isAdminAccount.value
+        ? "Tài khoản Quản trị viên chỉ dùng để xét duyệt hồ sơ, không trực tiếp đăng ký cơ sở sân."
+        : "Bạn phải hoàn thành Bước 01 (được duyệt trở thành Chủ sân) trước khi đăng ký cơ sở sân mới!",
+      "warning",
+      5000,
+    );
+    document.getElementById("register-section")?.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  showVenueModal.value = true;
+}
 
 const venueImagesFiles = ref([]);
 const licenseFile = ref(null);
@@ -46,7 +74,7 @@ const sportOptions = [
   "Bóng chuyền",
   "Pickleball",
   "Tennis",
-  "Bống rổ",
+  "Bóng rổ",
 ];
 const regions = ["Miền Bắc", "Miền Trung", "Miền Nam"];
 
@@ -162,12 +190,23 @@ async function uploadFiles(files, prefix = "") {
   return data.data.files || [];
 }
 
+async function fetchMyOwnerRequests() {
+  try {
+    const { data } = await api.get("/owner-requests/mine");
+    myRequests.value = data?.data?.requests || [];
+  } catch {
+    myRequests.value = [];
+  }
+}
+
 async function checkOwnerStatus() {
   loading.value = true;
   try {
-    const user = await auth.refreshUser();
-    isOwnerFromApi.value =
-      user?.role === "owner" || user?.role === "admin";
+    const [user] = await Promise.all([
+      auth.refreshUser(),
+      fetchMyOwnerRequests(),
+    ]);
+    isOwnerFromApi.value = user?.role === "owner";
   } catch (err) {
     console.error(err);
   } finally {
@@ -176,6 +215,10 @@ async function checkOwnerStatus() {
 }
 
 async function submitOwnerRequest() {
+  if (isOwner.value || isAdminAccount.value) {
+    toastStore.show("Tài khoản của bạn không cần gửi lại yêu cầu làm Chủ sân.", "warning", 4000);
+    return;
+  }
   submittingOwner.value = true;
   try {
     await api.post("/owner-requests", {
@@ -183,6 +226,7 @@ async function submitOwnerRequest() {
       title: requestForm.title || "Đăng ký làm chủ sân đối tác",
       description: requestForm.description,
     });
+    await fetchMyOwnerRequests();
     window.scrollTo({ top: 0, behavior: "smooth" });
     toastStore.show(
       "Yêu cầu làm chủ sân đã được gửi thành công! Ban quản trị PlayNEX sẽ xét duyệt trong vòng 24h.",
@@ -203,6 +247,16 @@ async function submitOwnerRequest() {
 }
 
 async function submitVenueRequest() {
+  if (!isOwner.value) {
+    showVenueModal.value = false;
+    toastStore.show(
+      "Chỉ tài khoản đã được duyệt làm Chủ sân mới được phép đăng ký cơ sở sân mới!",
+      "error",
+      5000,
+    );
+    return;
+  }
+
   submittingVenue.value = true;
   try {
     if (!licenseFile.value) {
@@ -228,7 +282,7 @@ async function submitVenueRequest() {
       .map((item) => item.trim())
       .filter(Boolean);
 
-    const venue = await api.post("/venues", {
+    await api.post("/venues", {
       name: venueForm.name,
       description: venueForm.description,
       detailed_address: venueForm.detailed_address,
@@ -241,13 +295,6 @@ async function submitVenueRequest() {
       quick_updates: quickUpdates,
       amenities: venueForm.amenities,
       sports: venueForm.sports ? [venueForm.sports] : ["Cầu lông"],
-    });
-
-    await api.post("/owner-requests", {
-      type: "venue_registration",
-      title: "Đăng ký sân mới",
-      description: `Đăng ký sân: ${venueForm.name}`,
-      payload: { venueId: venue.data.data.venue?._id },
     });
 
     showVenueModal.value = false;
@@ -355,9 +402,10 @@ onMounted(checkOwnerStatus);
           <!-- Quick Action Buttons in Hero -->
           <div class="mt-6 flex flex-wrap items-center gap-3">
             <button
+              v-if="isOwner"
               type="button"
               class="inline-flex items-center gap-2.5 rounded-2xl bg-[#BEEA4E] hover:bg-[#b0df3c] px-6 py-3 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition cursor-pointer"
-              @click="showVenueModal = true"
+              @click="openVenueModal"
             >
               <font-awesome-icon
                 icon="fa-solid fa-file-circle-plus"
@@ -365,6 +413,18 @@ onMounted(checkOwnerStatus);
               />
               <span>Đăng ký cơ sở sân mới</span>
             </button>
+
+            <a
+              v-else
+              href="#register-section"
+              class="inline-flex items-center gap-2.5 rounded-2xl bg-[#BEEA4E] hover:bg-[#b0df3c] px-6 py-3 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition cursor-pointer"
+            >
+              <font-awesome-icon
+                icon="fa-solid fa-user-check"
+                class="text-sm"
+              />
+              <span>{{ pendingBecomeOwnerRequest ? "Xem trạng thái hồ sơ Chủ sân" : "Đăng ký làm Chủ sân ngay" }}</span>
+            </a>
 
             <a
               href="#register-section"
@@ -675,11 +735,59 @@ onMounted(checkOwnerStatus);
                   <button
                     type="button"
                     class="rounded-xl bg-[#BEEA4E] text-slate-950 px-4 py-2 text-xs font-extrabold uppercase tracking-wider hover:bg-[#b0df3c] border border-slate-900/10 transition cursor-pointer"
-                    @click="showVenueModal = true"
+                    @click="openVenueModal"
                   >
                     + Đăng ký cơ sở sân mới
                   </button>
                 </div>
+              </div>
+
+              <!-- State when Admin visits this page -->
+              <div
+                v-else-if="isAdminAccount"
+                class="mt-6 rounded-2xl bg-slate-100 border border-slate-200 p-5 text-slate-800 space-y-2.5"
+              >
+                <p class="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+                  Tài khoản Quản trị viên Hệ thống
+                </p>
+                <p class="text-xs text-slate-600 font-medium">
+                  Bạn đang đăng nhập với quyền Quản trị viên. Vui lòng truy cập trang Quản trị để xét duyệt hồ sơ đăng ký Chủ sân và Cơ sở sân của đối tác.
+                </p>
+                <RouterLink
+                  to="/admin/requests"
+                  class="inline-flex items-center gap-2 rounded-xl bg-slate-950 text-[#BEEA4E] px-4 py-2 text-xs font-extrabold uppercase tracking-wider hover:bg-slate-800 transition"
+                >
+                  <span>Đi tới trang Duyệt hồ sơ</span>
+                </RouterLink>
+              </div>
+
+              <!-- State when Player has a PENDING become_owner request -->
+              <div
+                v-else-if="pendingBecomeOwnerRequest"
+                class="mt-6 rounded-2xl bg-amber-50 border border-amber-200 p-5 text-slate-900 space-y-3"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 font-extrabold text-xs uppercase tracking-wider text-amber-800">
+                    <font-awesome-icon icon="fa-solid fa-clock" class="text-sm" />
+                    <span>Hồ sơ Chủ sân đang chờ xét duyệt</span>
+                  </div>
+                  <span class="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-black uppercase text-amber-950">
+                    Pending
+                  </span>
+                </div>
+                <p class="text-xs text-slate-700 font-medium leading-relaxed">
+                  Bạn đã gửi yêu cầu <strong>"{{ pendingBecomeOwnerRequest.title || 'Đăng ký làm chủ sân đối tác' }}"</strong>.
+                  Ngay sau khi Ban quản trị PlayNEX phê duyệt, Bước 02 (Đăng ký cơ sở sân mới) sẽ tự động mở khóa!
+                </p>
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1.5 rounded-xl border border-amber-400 bg-white hover:bg-amber-100/60 px-3.5 py-2 text-xs font-bold text-amber-900 transition cursor-pointer"
+                  :disabled="loading"
+                  @click="checkOwnerStatus"
+                >
+                  <font-awesome-icon icon="fa-solid fa-rotate-right" class="text-[11px]" :class="{ 'animate-spin': loading }" />
+                  <span>Làm mới trạng thái duyệt</span>
+                </button>
               </div>
 
               <!-- Form for Regular Player -->
@@ -688,6 +796,21 @@ onMounted(checkOwnerStatus);
                 class="mt-6 space-y-4"
                 @submit.prevent="submitOwnerRequest"
               >
+                <div
+                  v-if="latestRejectedBecomeOwnerRequest"
+                  class="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 space-y-1"
+                >
+                  <strong class="block font-extrabold uppercase tracking-wider text-[11px]">
+                    Hồ sơ trước đó chưa được duyệt
+                  </strong>
+                  <p class="font-medium whitespace-pre-line">
+                    {{ latestRejectedBecomeOwnerRequest.description }}
+                  </p>
+                  <p class="text-[11px] text-rose-600 font-semibold">
+                    Bạn có thể bổ sung đầy đủ thông tin liên hệ / kinh nghiệm quản lý và gửi lại hồ sơ bên dưới.
+                  </p>
+                </div>
+
                 <div>
                   <label
                     class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1"
@@ -730,18 +853,26 @@ onMounted(checkOwnerStatus);
             </div>
           </div>
 
-          <!-- Card 2: Đăng ký Cơ sở sân mới (Nút mở Popup Modal) -->
+          <!-- Card 2: Đăng ký Cơ sở sân mới (Chỉ mở khóa khi đã là Chủ sân) -->
           <div
             class="rounded-3xl border-2 border-slate-900/10 bg-white p-6 sm:p-8 shadow-xl shadow-slate-200/80 relative overflow-hidden flex flex-col justify-between h-full"
           >
-            <div class="absolute inset-x-0 top-0 h-2 bg-[#BEEA4E]"></div>
+            <div class="absolute inset-x-0 top-0 h-2" :class="isOwner ? 'bg-[#BEEA4E]' : 'bg-slate-300'"></div>
 
             <div>
               <div class="flex items-center justify-between mb-4">
                 <span
-                  class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#BEEA4E] text-slate-950 text-xs font-black border border-slate-900/10"
+                  class="inline-flex h-8 w-8 items-center justify-center rounded-xl text-xs font-black border border-slate-900/10"
+                  :class="isOwner ? 'bg-[#BEEA4E] text-slate-950' : 'bg-slate-200 text-slate-600'"
                 >
                   02
+                </span>
+                <span
+                  class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider"
+                  :class="isOwner ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'"
+                >
+                  <font-awesome-icon :icon="isOwner ? 'fa-solid fa-circle-check' : 'fa-solid fa-lock'" class="text-[9px]" />
+                  <span>{{ isOwner ? "Đã mở khóa" : "Yêu cầu quyền Chủ sân" }}</span>
                 </span>
               </div>
 
@@ -813,12 +944,13 @@ onMounted(checkOwnerStatus);
                 </div>
               </div>
 
-              <!-- Action Button to Open Popup -->
+              <!-- Action Button or Locked Requirement Notice -->
               <div class="mt-6">
                 <button
+                  v-if="isOwner"
                   type="button"
                   class="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#BEEA4E] hover:bg-[#b0df3c] py-3.5 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition cursor-pointer"
-                  @click="showVenueModal = true"
+                  @click="openVenueModal"
                 >
                   <font-awesome-icon
                     icon="fa-solid fa-file-circle-plus"
@@ -826,6 +958,19 @@ onMounted(checkOwnerStatus);
                   />
                   <span>Mở Form Đăng ký Sân mới</span>
                 </button>
+
+                <div
+                  v-else
+                  class="rounded-2xl border border-slate-200 bg-slate-100 p-4 text-center space-y-2"
+                >
+                  <p class="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center justify-center gap-1.5">
+                    <font-awesome-icon icon="fa-solid fa-lock" class="text-slate-500 text-xs" />
+                    <span>Chỉ Chủ sân đã được duyệt mới được đăng ký sân mới</span>
+                  </p>
+                  <p class="text-[11px] text-slate-500 font-medium">
+                    Vui lòng gửi yêu cầu tại <strong>Bước 01</strong> và chờ Quản trị viên phê duyệt tài khoản Chủ sân trước khi thêm cơ sở sân.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

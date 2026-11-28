@@ -32,9 +32,36 @@ const venueSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    latitude: {
+      type: Number,
+      min: -90,
+      max: 90,
+      default: null,
+    },
+    longitude: {
+      type: Number,
+      min: -180,
+      max: 180,
+      default: null,
+    },
     sports: {
       type: [String],
       default: [],
+    },
+    open_time: {
+      type: String,
+      default: '06:00',
+      trim: true,
+    },
+    close_time: {
+      type: String,
+      default: '23:00',
+      trim: true,
+    },
+    isArchived: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     amenities: {
       type: [String],

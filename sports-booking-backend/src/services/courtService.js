@@ -9,13 +9,15 @@ const createCourt = async (venueId, data) => {
   return court;
 };
 
-const listCourtsByVenue = async (venueIdOrSlug) => {
+const listCourtsByVenue = async (venueIdOrSlug, { includeInactive = false } = {}) => {
   let venueId = venueIdOrSlug;
   if (!mongoose.Types.ObjectId.isValid(venueIdOrSlug)) {
     const venue = await Venue.findOne({ slug: venueIdOrSlug }).select('_id').lean();
     if (venue) venueId = venue._id;
   }
-  return Court.find({ venue_id: venueId, isActive: true }).sort({ createdAt: 1 });
+  const filter = { venue_id: venueId };
+  if (!includeInactive) filter.isActive = true;
+  return Court.find(filter).sort({ createdAt: 1 });
 };
 
 const getCourtById = async (id) => {
@@ -38,13 +40,13 @@ const updateCourt = async (court, updates) => {
 };
 
 const deleteCourt = async (court) => {
-  const activeBooking = await Booking.exists({
+  const hasAnyBooking = await Booking.exists({
     court_id: court._id,
-    status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
-    end_time: { $gt: new Date() },
   });
-  if (activeBooking) {
-    const error = new Error('Không thể xóa sân con đang có đơn đặt lịch sắp tới');
+  if (hasAnyBooking) {
+    const error = new Error(
+      'Không thể xóa cứng sân con đã có lịch sử đặt sân hoặc lịch hẹn sắp tới. Vui lòng dùng nút "Tạm dừng" để ngừng nhận lịch mà vẫn bảo toàn sổ sách kế toán.'
+    );
     error.statusCode = HTTP_STATUS.CONFLICT;
     throw error;
   }

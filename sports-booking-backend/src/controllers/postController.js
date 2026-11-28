@@ -12,24 +12,69 @@ const createPost = async (req, res, next) => {
   try {
     const post = await postService.createPost(req.user._id, req.body);
 
-    // Tạo notification cho admin về bài đăng mới chờ duyệt
+    // Chỉ gửi thông báo duyệt khẩn cho Admin khi bài đăng bị giữ ở trạng thái pending (chứa từ khóa nhạy cảm hoặc bật tiền kiểm)
+    if (post.publishStatus === 'pending') {
+      await notificationService.createNotification({
+        type: 'NEW_POST',
+        title: 'Bài đăng cần kiểm duyệt',
+        message: `Người dùng ${req.user.name} vừa tạo bài đăng cần kiểm duyệt: "${post.title}"`,
+        targetId: post._id,
+        targetUrl: `/admin/posts/${post._id}`,
+        actorId: req.user._id,
+        actorName: req.user.name,
+        metadata: {
+          postId: post._id,
+          postTitle: post.title,
+          userId: req.user._id,
+          sport_type: post.sport_type,
+        },
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      autoApproved: post.publishStatus === 'approved',
+      message:
+        post.publishStatus === 'approved'
+          ? 'Bài đăng hợp lệ và đã được hiển thị ngay trên Bảng tin Cộng đồng!'
+          : 'Bài đăng đã được ghi nhận và đang chờ Quản trị viên kiểm duyệt nội dung.',
+      data: { post },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   POST /api/posts/:id/report
+// @access  Private
+const reportPost = async (req, res, next) => {
+  try {
+    const reason = String(req.body.reason || '').trim();
+    if (!reason) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập lý do báo cáo vi phạm' });
+    }
+    const post = await postService.reportPost(req.params.id, req.user._id, reason);
+
     await notificationService.createNotification({
-      type: 'NEW_POST',
-      title: 'Bài đăng mới chờ duyệt',
-      message: `Người dùng ${req.user.name} vừa tạo bài đăng: "${post.title}"`,
+      type: 'POST_REPORTED',
+      title: 'Báo cáo bài đăng vi phạm (Hậu kiểm)',
+      message: `${req.user.name} đã báo cáo bài đăng "${post.title}" (${post.reportCount} lượt báo cáo): ${reason}`,
       targetId: post._id,
       targetUrl: `/admin/posts/${post._id}`,
       actorId: req.user._id,
       actorName: req.user.name,
       metadata: {
         postId: post._id,
-        postTitle: post.title,
-        userId: req.user._id,
-        sport_type: post.sport_type,
+        reportCount: post.reportCount,
+        reason,
       },
     });
 
-    res.status(201).json({ success: true, message: 'Đăng bài thành công', data: { post } });
+    res.status(200).json({
+      success: true,
+      message: 'Đã gửi báo cáo vi phạm tới Quản trị viên để hậu kiểm. Cảm ơn bạn đã góp phần giữ gìn cộng đồng!',
+      data: { reportCount: post.reportCount, publishStatus: post.publishStatus },
+    });
   } catch (err) {
     next(err);
   }
@@ -208,4 +253,4 @@ const reviewJoinRequest = async (req, res, next) => {
   }
 };
 
-module.exports = { createPost, listPosts, getPost, updatePost, deletePost, addComment, listComments, deleteComment, requestJoin, getJoinRequests, reviewJoinRequest };
+module.exports = { createPost, reportPost, listPosts, getPost, updatePost, deletePost, addComment, listComments, deleteComment, requestJoin, getJoinRequests, reviewJoinRequest };

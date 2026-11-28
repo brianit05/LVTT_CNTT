@@ -1,6 +1,7 @@
 const { validationResult } = require('express-validator');
 const venueService = require('../services/venueService');
 const notificationService = require('../services/notificationService');
+const { resolveVenueCoordinates, calculateHaversineDistanceKm } = require('../utils/geoService');
 
 // @route   POST /api/venues
 // @access  Private (owner)
@@ -9,14 +10,37 @@ const createVenue = async (req, res, next) => {
   if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
 
   try {
-    const venue = await venueService.createVenue(req.user._id, req.body);
+    const venue = await venueService.createVenue(req.user, req.body);
+
+    if (venue._createdRequest) {
+      try {
+        await notificationService.createNotification({
+          type: 'NEW_VENUE',
+          title: 'Yêu cầu đăng ký sân mới',
+          message: `Chủ sân ${req.user.name} vừa gửi hồ sơ đăng ký cơ sở "${venue.name}"`,
+          targetId: venue._createdRequest._id,
+          targetUrl: `/admin/requests/${venue._createdRequest._id}`,
+          actorId: req.user._id,
+          actorName: req.user.name,
+          metadata: {
+            requestId: venue._createdRequest._id,
+            userId: req.user._id,
+            requestType: 'venue_registration',
+            venueId: venue._id,
+          },
+        });
+      } catch (notifErr) {
+        console.error('Lỗi gửi thông báo đăng ký sân mới cho Admin:', notifErr.message);
+      }
+    }
+
     const responseVenue = venue.toObject();
     delete responseVenue.business_license_url;
 
     res.status(201).json({
       success: true,
       message: 'Đăng ký cơ sở thành công. Đang chờ Admin duyệt.',
-      data: { venue: responseVenue },
+      data: { venue: responseVenue, request: venue._createdRequest || null },
     });
   } catch (err) {
     next(err);
@@ -27,8 +51,20 @@ const createVenue = async (req, res, next) => {
 // @access  Public
 const searchVenues = async (req, res, next) => {
   try {
-    const { area, keyword, sport, page, limit, region, province } = req.query;
-    const result = await venueService.searchVenues({ area, keyword, sport, page, limit, region, province });
+    const { area, keyword, sport, page, limit, region, province, lat, lng, maxDistanceKm, sortByDistance } = req.query;
+    const result = await venueService.searchVenues({
+      area,
+      keyword,
+      sport,
+      page,
+      limit,
+      region,
+      province,
+      lat,
+      lng,
+      maxDistanceKm,
+      sortByDistance,
+    });
     res.status(200).json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -42,6 +78,17 @@ const getVenue = async (req, res, next) => {
     const venue = await venueService.getVenueById(req.params.id);
     const publicVenue = venue.toObject();
     delete publicVenue.business_license_url;
+    publicVenue.coordinates = resolveVenueCoordinates(publicVenue);
+    if (req.query.lat !== undefined && req.query.lng !== undefined && req.query.lat !== '' && req.query.lng !== '') {
+      publicVenue.distanceKm = calculateHaversineDistanceKm(
+        req.query.lat,
+        req.query.lng,
+        publicVenue.coordinates.lat,
+        publicVenue.coordinates.lng
+      );
+    } else {
+      publicVenue.distanceKm = null;
+    }
     res.status(200).json({ success: true, data: { venue: publicVenue } });
   } catch (err) {
     next(err);
@@ -56,9 +103,36 @@ const updateVenue = async (req, res, next) => {
 
   try {
     const venue = await venueService.updateVenue(req.venue, req.body);
+    if (venue._reApprovalRequest) {
+      try {
+        await notificationService.createNotification({
+          type: 'NEW_VENUE',
+          title: 'Yêu cầu hậu kiểm thay đổi thông tin sân',
+          message: `Chủ sân ${req.user.name} vừa thay đổi thông tin pháp lý/địa điểm của cơ sở "${venue.name}" cần xét duyệt lại.`,
+          targetId: venue._reApprovalRequest._id,
+          targetUrl: `/admin/requests/${venue._reApprovalRequest._id}`,
+          actorId: req.user._id,
+          actorName: req.user.name,
+          metadata: {
+            requestId: venue._reApprovalRequest._id,
+            venueId: venue._id,
+            requestType: 'venue_registration',
+          },
+        });
+      } catch (notifErr) {
+        console.error('Lỗi thông báo hậu kiểm venue:', notifErr.message);
+      }
+    }
     const responseVenue = venue.toObject();
     if (req.user.role !== 'admin') delete responseVenue.business_license_url;
-    res.status(200).json({ success: true, message: 'Cập nhật thành công', data: { venue: responseVenue } });
+    res.status(200).json({
+      success: true,
+      reApprovalRequired: Boolean(venue._reApprovalRequest),
+      message: venue._reApprovalRequest
+        ? 'Đã lưu thay đổi. Do cập nhật tên/địa điểm/giấy phép pháp lý, cơ sở tạm chuyển sang chờ Admin hậu kiểm.'
+        : 'Cập nhật thành công',
+      data: { venue: responseVenue },
+    });
   } catch (err) {
     next(err);
   }

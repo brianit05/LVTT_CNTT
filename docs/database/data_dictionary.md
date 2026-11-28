@@ -1,7 +1,7 @@
 ﻿# 📚 TỪ ĐIỂN DỮ LIỆU CƠ SỞ DỮ LIỆU (DATABASE DATA DICTIONARY)
 ## Luận văn Tốt nghiệp CNTT: Nền tảng Đặt sân Thể thao & Kết nối Cộng đồng PlayNEX
 
-Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ liệu MongoDB của hệ thống PlayNEX, đối chiếu chính xác 100% với tầng Mongoose ODM (`sports-booking-backend/src/models/`).
+Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ liệu MongoDB của hệ thống PlayNEX, đối chiếu chính xác 100% với tầng Mongoose ODM (`sports-booking-backend/src/models/`).
 
 ---
 
@@ -30,7 +30,7 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `gender` | `String (Enum)` | Không | `'male'`, `'female'`, `'other'`, `'prefer_not_to_say'` |
 | `phone` | `String` | Không | Số điện thoại liên hệ |
 | `address` | `String` | Không | Địa chỉ liên hệ |
-| `interests` | `Array<String>` | Không | Môn thể thao yêu thích (`football`, `badminton`, `tennis`, `pickleball`...) |
+| `interests` | `Array<String>` | Không | Môn thể thao yêu thích (hỗ trợ cả mã chuẩn và nhãn tiếng Việt) |
 | `role` | `String (Enum)` | Có | Đồng bộ vai trò (`player`, `owner`, `admin`) |
 | `permissions` | `Array<String>` | Không | Danh sách quyền chi tiết (`manage_venues`, `manage_users`...) |
 | `avatar` | `String` | Không | Ảnh đại diện đồng bộ |
@@ -62,6 +62,11 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `detailed_address` | `String` | Không | Số nhà, tên đường, phường/xã |
 | `region` | `String` | Không | Miền (`Miền Bắc`, `Miền Trung`, `Miền Nam` — `index: true`) |
 | `province` | `String` | Không | Tỉnh / Thành phố (`index: true`) |
+| `latitude` | `Number` | Không | Vĩ độ GPS (`-90` đến `90`, phục vụ tính khoảng cách Haversine & bản đồ OpenStreetMap) |
+| `longitude` | `Number` | Không | Kinh độ GPS (`-180` đến `180`, phục vụ tính khoảng cách Haversine & bản đồ OpenStreetMap) |
+| `open_time` | `String` | Có | Giờ mở cửa định dạng `HH:mm` (mặc định `'06:00'`) |
+| `close_time` | `String` | Có | Giờ đóng cửa định dạng `HH:mm` (mặc định `'22:00'`) |
+| `isArchived` | `Boolean` | Có | Trạng thái lưu trữ ngừng nhận khách mới mà vẫn bảo toàn sổ cái kế toán (`default: false`, `index: true`) |
 | `sports` | `Array<String>` | Không | Danh sách môn thể thao phục vụ |
 | `amenities` | `Array<String>` | Không | Danh sách tiện ích đi kèm (Wi-Fi, bãi đỗ xe, phòng tắm...) |
 | `images` | `Array<String>` | Không | Danh sách đường dẫn hình ảnh thực tế |
@@ -93,11 +98,11 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 
 ---
 
-### 6. Collection `bookings` (`Booking.js` — Đơn đặt sân, Tiền cọc & Hoa hồng)
+### 6. Collection `bookings` (`Booking.js` — Đơn đặt sân, POS Vãng lai, Tranh chấp & Hoa hồng)
 | Tên trường | Kiểu dữ liệu | Bắt buộc | Mô tả & Ràng buộc |
 | :--- | :--- | :---: | :--- |
 | `_id` | `ObjectId` | Có | Khóa chính |
-| `user_id` | `ObjectId (Ref: User)` | Có | Khách hàng đặt sân (`index: true`) |
+| `user_id` | `ObjectId (Ref: User)` | Có | Khách hàng đặt sân (hoặc Chủ sân khi tạo đơn vãng lai — `index: true`) |
 | `court_id` | `ObjectId (Ref: Court)` | Có | Sân con được đặt (**Compound Index** `{ court_id: 1, start_time: 1, end_time: 1 }`) |
 | `venue_id` | `ObjectId (Ref: Venue)` | Có | Cụm sân tương ứng (`index: true`) |
 | `group_id` | `ObjectId` | Không | Mã gom nhóm khi đặt nhiều sân liên tiếp trong 1 lần giao dịch (`index: true`) |
@@ -107,7 +112,10 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `status` | `String (Enum)` | Có | `'pending'`, `'confirmed'`, `'cancelled'`, `'completed'` (`index: true`) |
 | `payment_method` | `String (Enum)` | Có | `'cash'`, `'bank_transfer'`, `'vnpay'` |
 | `paid` | `Boolean` | Có | Đã thanh toán đủ 100% hay chưa |
-| `deposit_rate` | `Number` | Có | Tỷ lệ cọc (`0.3` = 30%, `0.5` = 50%, `1.0` = 100%) |
+| `is_walk_in` | `Boolean` | Có | Đơn khách vãng lai tại quầy POS của Chủ sân (`default: false`, miễn hoa hồng sàn) |
+| `walk_in_customer_name` | `String` | Không | Họ tên khách vãng lai tại quầy |
+| `walk_in_customer_phone` | `String` | Không | Số điện thoại khách vãng lai tại quầy |
+| `deposit_rate` | `Number` | Có | Tỷ lệ cọc (`0` cho POS vãng lai, `0.3` = 30%, `0.5` = 50%, `1.0` = 100%) |
 | `deposit_amount` | `Number` | Có | Số tiền cọc tương ứng (VNĐ) |
 | `deposit_paid` | `Boolean` | Có | Trạng thái đã thanh toán tiền cọc (`index: true`) |
 | `deposit_paid_at` | `Date` | Không | Thời điểm hoàn tất thanh toán cọc |
@@ -116,9 +124,15 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `vnpay_pay_date` | `String` | Không | Chuỗi thời gian thanh toán định dạng `yyyyMMddHHmmss` |
 | `vnpay_order_info` | `String` | Không | Nội dung thanh toán đơn hàng |
 | `owner_confirmed_completed` | `Boolean` | Có | Chủ sân xác nhận khách đã hoàn thành buổi chơi & thu tiền (`index: true`) |
-| `commission_paid_to_system` | `Boolean` | Có | Chủ sân đã tất toán phí hoa hồng 5% cho sàn PlayNEX (`index: true`) |
+| `commission_paid_to_system` | `Boolean` | Có | Chủ sân đã tất toán phí hoa hồng qua VNPay cho sàn PlayNEX (`index: true`) |
 | `commission_paid_at` | `Date` | Không | Thời điểm tất toán hoa hồng |
-| `commission_amount` | `Number` | Có | Số tiền hoa hồng 5% nộp về hệ thống |
+| `commission_amount` | `Number` | Có | Số tiền hoa hồng nộp về hệ thống |
+| `dispute_status` | `String (Enum)` | Có | Trạng thái khiếu nại cọc: `'none'`, `'open'`, `'resolved_refunded'`, `'resolved_rejected'` (`index: true`) |
+| `dispute_reason` | `String` | Không | Nội dung khiếu nại của khách hàng |
+| `dispute_resolved_note` | `String` | Không | Phán quyết xử lý tranh chấp của Admin |
+| `refunded_at` | `Date` | Không | Thời điểm Admin xác nhận hoàn tiền cọc |
+| `checked_in` | `Boolean` | Có | Trạng thái khách đã Check-in nhận sân qua vé điện tử QR ký số (`index: true`, mặc định `false`) |
+| `checked_in_at` | `Date` | Không | Thời điểm Chủ sân xác thực vé QR Check-in thành công |
 | `note` | `String` | Không | Ghi chú của người đặt |
 | `cancel_reason` | `String` | Không | Lý do hủy đơn |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
@@ -133,7 +147,7 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `type` | `String (Enum)` | Có | `'become_owner'` (xin nâng quyền chủ sân) hoặc `'venue_registration'` (`index: true`) |
 | `title` | `String` | Không | Tiêu đề hồ sơ |
 | `description` | `String` | Không | Mô tả chi tiết & ghi chú phản hồi xét duyệt |
-| `payload` | `Mixed` | Không | Dữ liệu đính kèm (VD: `{ venueId }`) |
+| `payload` | `Mixed` | Không | Dữ liệu đính kèm (VD: `{ venueId, isReverification }`) |
 | `status` | `String (Enum)` | Có | `'pending'`, `'approved'`, `'rejected'` (`index: true`) |
 | `reviewed_by` | `ObjectId (Ref: User)` | Không | Quản trị viên xét duyệt |
 | `reviewed_at` | `Date` | Không | Thời điểm xét duyệt |
@@ -141,7 +155,7 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 
 ---
 
-### 8. Collection `ratings` (`Rating.js` — Đánh giá Chất lượng Sân)
+### 8. Collection `ratings` (`Rating.js` — Đánh giá Chất lượng Sân & Phản hồi Chủ sân)
 | Tên trường | Kiểu dữ liệu | Bắt buộc | Mô tả & Ràng buộc |
 | :--- | :--- | :---: | :--- |
 | `_id` | `ObjectId` | Có | Khóa chính |
@@ -150,6 +164,8 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `booking_id` | `ObjectId (Ref: Booking)` | Không | Đơn đặt sân đã hoàn thành làm căn cứ xác thực trải nghiệm |
 | `score` | `Number` | Có | Điểm số từ `1` đến `5` sao |
 | `comment` | `String` | Không | Nội dung nhận xét |
+| `owner_reply` | `String` | Không | Phản hồi công khai của Chủ sân đối với đánh giá (tối đa 500 ký tự) |
+| `owner_replied_at` | `Date` | Không | Thời điểm Chủ sân gửi phản hồi |
 | `status` | `String (Enum)` | Có | Kiểm duyệt bởi Admin: `'pending'`, `'approved'`, `'rejected'` (`index: true`) |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
 
@@ -172,10 +188,12 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `province` | `String` | Có | Tỉnh / Thành phố (`index: true`) |
 | `expected_players` | `Number` | Có | Số lượng thành viên cần tuyển (`min: 1`) |
 | `status` | `String (Enum)` | Có | `'open'` (đang tuyển) hoặc `'closed'` (đủ người — `index: true`) |
-| `publishStatus` | `String (Enum)` | Có | Kiểm duyệt nội dung: `'pending'`, `'approved'`, `'rejected'` (`index: true`) |
+| `publishStatus` | `String (Enum)` | Có | Trạng thái hiển thị: `'pending'`, `'approved'`, `'rejected'` (`index: true`) |
 | `reviewedBy` | `ObjectId (Ref: User)` | Không | Admin kiểm duyệt |
 | `reviewedAt` | `Date` | Không | Thời điểm kiểm duyệt |
 | `rejectionReason` | `String` | Không | Lý do từ chối bài đăng |
+| `reportCount` | `Number` | Có | Số lượt cộng đồng báo cáo vi phạm (`index: true`; tự động ẩn tạm chờ hậu kiểm khi `>= 3`) |
+| `reports` | `Array<Subdoc>` | Không | Danh sách `{ user_id, reason, createdAt }` chống báo cáo trùng lặp |
 | `commentCount` | `Number` | Có | Bộ đếm bình luận denormalized (`default: 0`) |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
 
@@ -232,7 +250,7 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | :--- | :--- | :---: | :--- |
 | `_id` | `ObjectId` | Có | Khóa chính |
 | `user_id` | `ObjectId (Ref: User)` | Không | Người nhận thông báo (`null` = thông báo chung cho toàn bộ Admin; `index: true`) |
-| `type` | `String (Enum)` | Có | 21 loại sự kiện (`BOOKING_CREATED`, `BOOKING_CONFIRMED`, `COMMISSION_RECEIVED`, `NEW_REVIEW`, `VENUE_APPROVED`...) |
+| `type` | `String (Enum)` | Có | 26 loại sự kiện (`BOOKING_CREATED`, `BOOKING_DISPUTE`, `DISPUTE_RESOLVED`, `POST_REPORTED`, `OWNER_REPLY`, `COMMISSION_REMINDER`...) |
 | `title` | `String` | Có | Tiêu đề thông báo |
 | `message` | `String` | Có | Nội dung chi tiết |
 | `targetId` | `ObjectId` | Có | Định danh thực thể đích (Booking, Venue, Post, Request...) |
@@ -242,3 +260,32 @@ Tài liệu này đặc tả đầy đủ **14 Collections** trong cơ sở dữ
 | `actorName` | `String` | Có | Tên hiển thị của tác nhân |
 | `metadata` | `Mixed` | Không | Dữ liệu bổ trợ phục vụ đồng bộ trạng thái |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
+
+---
+
+### 15. Collection `systemsettings` (`SystemSetting.js` — Cấu hình Tham số Vận hành Sàn)
+| Tên trường | Kiểu dữ liệu | Bắt buộc | Mô tả & Ràng buộc |
+| :--- | :--- | :---: | :--- |
+| `_id` | `ObjectId` | Có | Khóa chính |
+| `key` | `String` | Có | Khóa định danh cấu hình duy nhất (`unique: true`, mặc định `'platform_config'`) |
+| `commissionRate` | `Number` | Có | Tỷ lệ hoa hồng chiết khấu sàn (`0.01` – `0.30`, mặc định `0.05` = 5%) |
+| `vnpayHoldMinutes` | `Number` | Có | Thời gian giữ chỗ đơn cọc VNPay chưa thanh toán (`5` – `60` phút, mặc định `15`) |
+| `maxUnsettledCommissionVnd` | `Number` | Có | Trần nợ hoa hồng tối đa của mỗi Chủ sân (mặc định `1.000.000 VNĐ`) |
+| `autoApproveCleanPosts` | `Boolean` | Có | Tự động xuất bản ngay bài đăng cộng đồng sạch vượt qua bộ lọc từ khóa (`default: true`) |
+| `updatedBy` | `ObjectId (Ref: User)` | Không | Quản trị viên cập nhật cấu hình gần nhất |
+| `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
+
+---
+
+### 16. Collection `auditlogs` (`AuditLog.js` — Nhật ký Kiểm toán Hành động Quản trị)
+| Tên trường | Kiểu dữ liệu | Bắt buộc | Mô tả & Ràng buộc |
+| :--- | :--- | :---: | :--- |
+| `_id` | `ObjectId` | Có | Khóa chính |
+| `admin_id` | `ObjectId (Ref: User)` | Có | Quản trị viên thực hiện thao tác (`index: true`) |
+| `admin_name` | `String` | Có | Tên hiển thị của Quản trị viên tại thời điểm thao tác |
+| `action` | `String` | Có | Mã hành động (`APPROVE_OWNER_REQUEST`, `RESOLVE_BOOKING_DISPUTE`, `LOCK_OVERDUE_OWNER_VENUES`, `UPDATE_SYSTEM_SETTINGS`... — `index: true`) |
+| `target_type` | `String (Enum)` | Có | `'user'`, `'owner'`, `'venue'`, `'owner_request'`, `'booking'`, `'post'`, `'rating'`, `'comment'`, `'system_setting'` (`index: true`) |
+| `target_id` | `String` | Không | Định danh đối tượng chịu tác động |
+| `summary` | `String` | Có | Mô tả tóm tắt hành động phục vụ tra cứu kiểm toán |
+| `metadata` | `Mixed` | Không | Dữ liệu ngữ cảnh chi tiết trước/sau thao tác |
+| `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động (`index: { createdAt: -1 }`) |

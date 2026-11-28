@@ -89,6 +89,61 @@ const createRating = async (req, res, next) => {
   }
 };
 
+// Chủ sân phản hồi công khai đánh giá của khách hàng trên cơ sở của mình
+const replyToRating = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const replyText = String(req.body.reply || '').trim();
+    if (!replyText) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập nội dung phản hồi đánh giá.' });
+    }
+
+    const rating = await Rating.findById(id);
+    if (!rating) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đánh giá.' });
+    }
+
+    const venue = await Venue.findById(rating.venue_id).select('name slug owner_id');
+    if (!venue || String(venue.owner_id) !== String(req.user._id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Chỉ Chủ sân trực tiếp quản lý cơ sở này mới có quyền phản hồi đánh giá.',
+      });
+    }
+
+    rating.owner_reply = replyText;
+    rating.owner_replied_at = new Date();
+    await rating.save();
+
+    try {
+      await notificationService.createNotification({
+        user_id: rating.user_id,
+        type: 'OWNER_REPLY',
+        title: `Chủ sân "${venue.name}" đã phản hồi đánh giá của bạn`,
+        message: `Phản hồi từ chủ sân: "${replyText.length > 80 ? replyText.slice(0, 80) + '...' : replyText}"`,
+        targetId: venue._id,
+        targetUrl: `/venues/${venue.slug || venue._id}`,
+        actorId: req.user._id,
+        actorName: venue.name,
+        metadata: {
+          ratingId: rating._id,
+          venueId: venue._id,
+        },
+      });
+    } catch (notifErr) {
+      console.error('Lỗi gửi thông báo phản hồi đánh giá:', notifErr.message);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Đã đăng phản hồi của Chủ sân thành công.',
+      data: { rating },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Lấy các đánh giá đã được duyệt cho một venue (public)
 const getApprovedRatingsForVenue = async (req, res, next) => {
   try {
@@ -307,4 +362,4 @@ const checkRatingEligibility = async (req, res, next) => {
   }
 };
 
-module.exports = { createRating, getApprovedRatingsForVenue, getPendingRatings, getRatings, approveRating, checkRatingEligibility };
+module.exports = { createRating, replyToRating, getApprovedRatingsForVenue, getPendingRatings, getRatings, approveRating, checkRatingEligibility };

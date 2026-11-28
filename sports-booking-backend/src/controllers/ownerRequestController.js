@@ -7,33 +7,48 @@ const createRequest = async (req, res, next) => {
   if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
 
   try {
-    const request = await ownerRequestService.createRequest(req.user._id, req.body);
+    const request = await ownerRequestService.createRequest(req.user, req.body);
 
-    // Tạo notification cho admin về yêu cầu
-    const isVenueRegistration = request.type === 'venue_registration';
-    const notifType = isVenueRegistration ? 'NEW_VENUE' : 'NEW_VENUE_OWNER';
-    const notifTitle = isVenueRegistration ? 'Yêu cầu đăng ký sân mới' : 'Yêu cầu trở thành chủ sân';
-    const notifMessage = isVenueRegistration
-      ? `Chủ sân ${req.user.name} vừa gửi yêu cầu đăng ký sân mới`
-      : `Người dùng ${req.user.name} vừa gửi yêu cầu trở thành chủ sân`;
+    // Chỉ bắn thông báo mới cho Admin nếu đây không phải bản ghi trùng idempotent vừa tạo từ POST /api/venues
+    if (!request._alreadyExisted) {
+      const isVenueRegistration = request.type === 'venue_registration';
+      const notifType = isVenueRegistration ? 'NEW_VENUE' : 'NEW_VENUE_OWNER';
+      const notifTitle = isVenueRegistration ? 'Yêu cầu đăng ký sân mới' : 'Yêu cầu trở thành chủ sân';
+      const notifMessage = isVenueRegistration
+        ? `Chủ sân ${req.user.name} vừa gửi yêu cầu đăng ký sân mới`
+        : `Người dùng ${req.user.name} vừa gửi yêu cầu trở thành chủ sân`;
 
-    await notificationService.createNotification({
-      type: notifType,
-      title: notifTitle,
-      message: notifMessage,
-      targetId: request._id,
-      targetUrl: `/admin/requests/${request._id}`,
-      actorId: req.user._id,
-      actorName: req.user.name,
-      metadata: {
-        requestId: request._id,
-        userId: req.user._id,
-        requestType: request.type,
-        venueId: request.payload?.venueId,
-      },
+      await notificationService.createNotification({
+        type: notifType,
+        title: notifTitle,
+        message: notifMessage,
+        targetId: request._id,
+        targetUrl: `/admin/requests/${request._id}`,
+        actorId: req.user._id,
+        actorName: req.user.name,
+        metadata: {
+          requestId: request._id,
+          userId: req.user._id,
+          requestType: request.type,
+          venueId: request.payload?.venueId,
+        },
+      });
+    }
+
+    res.status(request._alreadyExisted ? 200 : 201).json({
+      success: true,
+      message: 'Đã gửi yêu cầu thành công',
+      data: { request },
     });
+  } catch (err) {
+    next(err);
+  }
+};
 
-    res.status(201).json({ success: true, message: 'Đã gửi yêu cầu thành công', data: { request } });
+const getMyRequests = async (req, res, next) => {
+  try {
+    const requests = await ownerRequestService.listMyRequests(req.user._id);
+    res.status(200).json({ success: true, data: { requests } });
   } catch (err) {
     next(err);
   }
@@ -58,4 +73,4 @@ const reviewRequest = async (req, res, next) => {
   }
 };
 
-module.exports = { createRequest, listRequests, reviewRequest };
+module.exports = { createRequest, getMyRequests, listRequests, reviewRequest };

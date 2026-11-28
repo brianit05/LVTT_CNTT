@@ -1,21 +1,24 @@
 const Post = require('../models/Post');
 const notificationService = require('../services/notificationService');
+const auditService = require('../services/auditService');
 
-// Lấy danh sách bài đăng chờ duyệt (admin)
+// Lấy danh sách bài đăng cho Admin (hỗ trợ lọc chờ duyệt + bài bị người dùng báo cáo vi phạm)
 const getPendingPosts = async (req, res, next) => {
   try {
-    const { page = 1, limit = 50, publishStatus } = req.query;
+    const { page = 1, limit = 50, publishStatus, reportedOnly } = req.query;
     const skip = (Number(page) - 1) * Number(limit);
 
     const query = {};
-    if (publishStatus && publishStatus !== 'all') {
+    if (reportedOnly === 'true') {
+      query.reportCount = { $gt: 0 };
+    } else if (publishStatus && publishStatus !== 'all') {
       query.publishStatus = publishStatus;
     }
 
     const [posts, total] = await Promise.all([
       Post.find(query)
         .populate('user_id', 'name avatar email')
-        .sort({ createdAt: -1 })
+        .sort({ reportCount: -1, createdAt: -1 })
         .skip(skip)
         .limit(Number(limit))
         .lean(),

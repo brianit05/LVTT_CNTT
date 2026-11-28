@@ -16,6 +16,7 @@ router.get('/:id', postController.getPost);
 router.get('/:id/comments', postController.listComments);
 
 router.post('/', protect, validate(createPostValidation), postController.createPost);
+router.post('/:id/report', protect, postController.reportPost);
 router.post('/:id/join', protect, postController.requestJoin);
 router.get('/:id/join-requests', protect, postController.getJoinRequests);
 router.patch('/:id/join-requests/:requestId', protect, validate(reviewJoinValidation), postController.reviewJoinRequest);

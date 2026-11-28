@@ -40,7 +40,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['openDetail', 'updateBookingStatus', 'update:searchTerm', 'update:statusFilter'])
+const emit = defineEmits(['openDetail', 'updateBookingStatus', 'resolveDispute', 'update:searchTerm', 'update:statusFilter'])
 
 const pageSize = 10
 const currentPage = ref(1)
@@ -340,12 +340,35 @@ function formatTimeSlot(start, end) {
             </div>
           </td>
           <td>
-            <span class="status-badge" :class="getStatusClass(booking.status)">
-              {{ formatStatus(booking.status) }}
-            </span>
+            <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start">
+              <span class="status-badge" :class="getStatusClass(booking.status)">
+                {{ formatStatus(booking.status) }}
+              </span>
+              <span
+                v-if="booking.is_walk_in"
+                class="code-badge"
+                style="font-size: 0.65rem"
+              >
+                Khách tại quầy
+              </span>
+              <span
+                v-if="booking.dispute_status === 'reported'"
+                class="status-badge"
+                style="background: rgba(244, 63, 94, 0.2); color: #fb7185; font-size: 0.68rem"
+              >
+                ⚠️ Đang khiếu nại
+              </span>
+              <span
+                v-else-if="booking.dispute_status === 'refunded'"
+                class="status-badge"
+                style="background: rgba(16, 185, 129, 0.2); color: #34d399; font-size: 0.68rem"
+              >
+                ✓ Đã hoàn cọc
+              </span>
+            </div>
           </td>
           <td>
-            <div class="action-buttons">
+            <div class="action-buttons" style="flex-wrap: wrap">
               <button
                 type="button"
                 class="detail-btn small"
@@ -354,24 +377,34 @@ function formatTimeSlot(start, end) {
                 Chi tiết
               </button>
 
-              <button
-                v-if="booking.status === 'pending'"
-                type="button"
-                class="action-btn approve"
-                :disabled="actionLoadingId === booking._id"
-                @click="emit('updateBookingStatus', booking._id, 'confirmed')"
-              >
-                Xác nhận
-              </button>
+              <!-- Quản trị viên KHÔNG xác nhận đơn thay Chủ sân; chỉ xử lý khiếu nại / hoàn cọc hoặc hủy đơn vi phạm -->
+              <template v-if="booking.dispute_status === 'reported'">
+                <button
+                  type="button"
+                  class="action-btn approve"
+                  :disabled="actionLoadingId === booking._id"
+                  @click="emit('resolveDispute', booking, 'refund')"
+                >
+                  Duyệt Hoàn cọc
+                </button>
+                <button
+                  type="button"
+                  class="action-btn reject"
+                  :disabled="actionLoadingId === booking._id"
+                  @click="emit('resolveDispute', booking, 'reject')"
+                >
+                  Từ chối KN
+                </button>
+              </template>
 
               <button
-                v-if="['pending', 'confirmed'].includes(booking.status)"
+                v-else-if="['pending', 'confirmed'].includes(booking.status)"
                 type="button"
                 class="action-btn reject"
                 :disabled="actionLoadingId === booking._id"
                 @click="emit('updateBookingStatus', booking._id, 'cancelled')"
               >
-                Hủy
+                Hủy đơn
               </button>
             </div>
           </td>

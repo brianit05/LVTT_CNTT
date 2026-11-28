@@ -9,8 +9,9 @@ const router = express.Router();
 router.get('/:id', courtController.getCourt);
 router.get('/:id/availability', courtController.getAvailability);
 
-// ----- Owner của venue cha / Admin -----
-router.put('/:id', protect, authorize('owner', 'admin'), checkCourtOwnership(), courtController.updateCourt);
-router.delete('/:id', protect, authorize('owner', 'admin'), checkCourtOwnership(), courtController.deleteCourt);
+// ----- Chỉ Chủ sân sở hữu trực tiếp mới được sửa biểu giá, bật/tắt bảo trì hoặc xóa sân con -----
+router.put('/:id', protect, authorize('owner'), checkCourtOwnership(), courtController.updateCourt);
+router.patch('/:id/toggle-status', protect, authorize('owner'), checkCourtOwnership(), courtController.toggleCourtStatus);
+router.delete('/:id', protect, authorize('owner'), checkCourtOwnership(), courtController.deleteCourt);
 
 module.exports = router;

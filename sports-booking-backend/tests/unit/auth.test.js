@@ -86,4 +86,52 @@ describe('Auth Validation & Privilege Escalation Protection Tests', () => {
     });
     assert.equal(invalidOtp.passed, false);
   });
+
+  it('chấp nhận payload Lưu thay đổi từ ProfileView.vue (gender=prefer_not_to_say, phone rỗng hoặc có khoảng trắng, interests tiếng Việt)', async () => {
+    const mongoose = require('mongoose');
+    const User = require('../../src/models/User');
+    const Profile = require('../../src/models/Profile');
+
+    // Trường hợp 1: Mặc định gender='prefer_not_to_say', chưa nhập phone (''), chọn môn tiếng Việt
+    const resDefault = await runMiddleware(updateProfileValidation, {
+      name: 'Trần Văn B',
+      birth_year: '',
+      gender: 'prefer_not_to_say',
+      phone: '',
+      address: 'Quận 7, TP.HCM',
+      interests: ['Cầu lông', 'Bóng đá', 'Pickleball'],
+      avatar: '',
+    });
+    assert.equal(resDefault.passed, true);
+
+    // Trường hợp 2: SĐT nhập có khoảng trắng '0912 345 678'
+    const resSpacedPhone = await runMiddleware(updateProfileValidation, {
+      name: 'Trần Văn B',
+      birth_year: 1999,
+      gender: 'male',
+      phone: '0912 345 678',
+      interests: ['Tennis'],
+    });
+    assert.equal(resSpacedPhone.passed, true);
+
+    // Kiểm tra Mongoose Schema validation trực tiếp cho cả User (phone=undefined) & Profile (interests tiếng Việt)
+    const uid = new mongoose.Types.ObjectId();
+    const userDoc = new User({
+      _id: uid,
+      name: 'Trần Văn B',
+      email: 'tranvanb@playnex.vn',
+      password: 'Password123!',
+      phone: undefined,
+    });
+    await assert.doesNotReject(async () => userDoc.validate());
+
+    const profileDoc = new Profile({
+      user_id: uid,
+      full_name: 'Trần Văn B',
+      gender: 'prefer_not_to_say',
+      phone: '',
+      interests: ['Cầu lông', 'Bóng đá'],
+    });
+    await assert.doesNotReject(async () => profileDoc.validate());
+  });
 });

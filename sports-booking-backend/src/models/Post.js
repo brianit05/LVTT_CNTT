@@ -100,6 +100,21 @@ const postSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    reportCount: {
+      type: Number,
+      default: 0,
+      index: true,
+    },
+    reports: {
+      type: [
+        {
+          user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          reason: { type: String, trim: true },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );
