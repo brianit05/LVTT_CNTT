@@ -57,21 +57,26 @@ function handleNotifClick(notif) {
   if (!notif.isRead) {
     notificationStore.markAsRead(notif._id)
   }
-  let url = notif.targetUrl
-  if (url === '/admin/posts' || url?.startsWith('/admin/posts/')) {
+  const url = String(notif.targetUrl || '')
+  const tabMatch = url.match(/[?&]tab=([^&]+)/)
+  if (tabMatch && tabMatch[1]) {
+    emit('navigate', tabMatch[1] === 'ratings' ? 'reviews' : tabMatch[1])
+    return
+  }
+  if (url === '/admin/posts' || url.startsWith('/admin/posts/')) {
     emit('navigate', 'posts')
-  } else if (url === '/admin/requests' || url?.startsWith('/admin/requests/')) {
+  } else if (url === '/admin/requests' || url.startsWith('/admin/requests/')) {
     emit('navigate', 'requests')
-  } else if (url === '/admin/venues' || url?.startsWith('/admin/venues/')) {
+  } else if (url === '/admin/venues' || url.startsWith('/admin/venues/')) {
     emit('navigate', 'venues')
-  } else if (url === '/admin/users' || url?.startsWith('/admin/users/')) {
+  } else if (url === '/admin/users' || url.startsWith('/admin/users/')) {
     emit('navigate', 'users')
-  } else if (url === '/admin/owners' || url?.startsWith('/admin/owners/')) {
+  } else if (url === '/admin/owners' || url.startsWith('/admin/owners/')) {
     emit('navigate', 'owners')
-  } else if (url === '/admin/bookings' || url?.startsWith('/admin/bookings/')) {
+  } else if (url === '/admin/bookings' || url.startsWith('/admin/bookings/')) {
     emit('navigate', 'bookings')
-  } else if (url === '/admin/ratings' || url?.startsWith('/admin/ratings/')) {
-    emit('navigate', 'ratings')
+  } else if (url === '/admin/ratings' || url.startsWith('/admin/ratings/')) {
+    emit('navigate', 'reviews')
   } else if (url) {
     router.push(url)
   }

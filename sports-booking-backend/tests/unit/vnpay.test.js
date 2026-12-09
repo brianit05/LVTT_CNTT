@@ -79,4 +79,24 @@ describe('VNPay Service & Security Unit Tests', () => {
       process.env.NODE_ENV = prevEnv;
     }
   });
+
+  it('chuẩn hóa địa chỉ IPv6 localhost (::1 / ::ffff:) sang IPv4 và làm sạch OrderInfo không dấu chuẩn cổng ngân hàng', () => {
+    assert.equal(vnpayService.normalizeClientIp('::1'), '127.0.0.1');
+    assert.equal(vnpayService.normalizeClientIp('::ffff:192.168.1.25'), '192.168.1.25');
+    assert.equal(vnpayService.normalizeClientIp('10.0.0.5, 172.16.0.1'), '10.0.0.5');
+
+    const cleanInfo = vnpayService.sanitizeOrderInfo('Cọc tiền sân Đá Bóng #A12B & Thuê vợt?');
+    assert.equal(cleanInfo, 'Coc tien san Da Bong A12B Thue vot');
+  });
+
+  it('từ chối tạo URL VNPay nếu số tiền nhỏ hơn mức tối thiểu 5.000 VNĐ của cổng thanh toán', () => {
+    assert.throws(
+      () =>
+        vnpayService.createPaymentUrl({
+          bookingId: 'RENT-65f123456789012345678901',
+          amount: 2000,
+        }),
+      /5\.000/
+    );
+  });
 });

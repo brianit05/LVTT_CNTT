@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import api from '../services/api'
 import { formatVND } from '../services/pricing'
 import { useToastStore } from '../stores/toast'
+import { buildCleanSearchQuery } from '../utils/urlParams'
 import { requestBrowserGeolocation } from '../utils/geo'
 import GlassTiltVenueCard from '../components/common/GlassTiltVenueCard.vue'
 
@@ -103,13 +104,29 @@ const heroVenue = computed(() => {
   return [...venues.value].sort((a, b) => (b.rating || 0) - (a.rating || 0))[0]
 })
 
+const SPORT_ALIAS_GROUPS = [
+  ['bong da', 'football', 'futsal', 'soccer'],
+  ['cau long', 'badminton'],
+  ['pickleball'],
+  ['tennis', 'quan vot'],
+  ['bong ro', 'basketball'],
+  ['bong chuyen', 'volleyball'],
+]
+
+function matchesSportAlias(rawSport, targetLabel) {
+  const s = normalize(rawSport)
+  const t = normalize(targetLabel)
+  if (!s || !t) return false
+  if (s.includes(t) || t.includes(s)) return true
+  return SPORT_ALIAS_GROUPS.some((group) => group.some((a) => s.includes(a)) && group.some((a) => t.includes(a)))
+}
+
 function getSportCount(sportLabel) {
   if (!sportLabel || sportLabel === 'Tất cả môn') {
     return `${venues.value.length} sân`
   }
-  const norm = normalize(sportLabel)
   const count = venues.value.filter((v) =>
-    (v.sports || []).some((s) => normalize(s).includes(norm) || norm.includes(normalize(s)))
+    (v.sports || []).some((s) => matchesSportAlias(s, sportLabel))
   ).length
   return `${count} sân`
 }
@@ -192,12 +209,12 @@ function handleSearch() {
   activeDropdown.value = null
   router.push({
     name: 'search',
-    query: {
-      keyword: form.keyword || undefined,
-      sport: form.sport && form.sport !== 'Tất cả môn' ? form.sport : undefined,
-      region: form.region && form.region !== 'Tất cả' ? form.region : undefined,
-      province: form.province && form.province !== 'Tất cả' ? form.province : undefined,
-    },
+    query: buildCleanSearchQuery({
+      keyword: form.keyword,
+      sport: form.sport,
+      region: form.region,
+      province: form.province,
+    }),
   })
 }
 
@@ -238,21 +255,16 @@ async function locateAndRecommendVenues() {
 async function fetchInitialData() {
   loadingVenues.value = true
   try {
-    const [venueRes, postRes] = await Promise.allSettled([
+    const [venueRes] = await Promise.allSettled([
       api.get('/venues', { params: { limit: 100 } }),
-      api.get('/posts', { params: { limit: 50 } }),
       fetchRecommendedVenues(),
     ])
 
     if (venueRes.status === 'fulfilled') {
       venues.value = venueRes.value.data?.data?.venues || []
     }
-    if (postRes.status === 'fulfilled') {
-      posts.value = postRes.value.data?.data?.posts || []
-    }
   } catch {
     venues.value = []
-    posts.value = []
   } finally {
     loadingVenues.value = false
   }

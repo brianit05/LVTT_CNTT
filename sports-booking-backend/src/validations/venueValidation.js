@@ -2,6 +2,15 @@
 
 const SPORT_TYPES = ['football', 'badminton', 'tennis', 'pickleball', 'basketball', 'volleyball', 'other'];
 
+const timeOrderValidator = (value, { req }) => {
+  const open = req.body.open_time;
+  const close = req.body.close_time;
+  if (open && close && close <= open) {
+    throw new Error('Giờ đóng cửa (close_time) phải muộn hơn giờ mở cửa (open_time)');
+  }
+  return true;
+};
+
 const createVenueValidation = [
   body('name').trim().notEmpty().withMessage('Vui lòng nhập tên cơ sở'),
   body('description').optional().trim(),
@@ -19,6 +28,15 @@ const createVenueValidation = [
     .customSanitizer((val) => (typeof val === 'string' ? (val ? [val] : []) : val))
     .isArray()
     .withMessage('sports phải là mảng'),
+  body('open_time')
+    .optional()
+    .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
+    .withMessage('Giờ mở cửa (open_time) phải có định dạng HH:mm'),
+  body('close_time')
+    .optional()
+    .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
+    .withMessage('Giờ đóng cửa (close_time) phải có định dạng HH:mm')
+    .custom(timeOrderValidator),
   body('quick_updates').optional().isArray().withMessage('quick_updates phải là mảng'),
 ];
 
@@ -46,7 +64,8 @@ const updateVenueValidation = [
   body('close_time')
     .optional()
     .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
-    .withMessage('Giờ đóng cửa (close_time) phải có định dạng HH:mm'),
+    .withMessage('Giờ đóng cửa (close_time) phải có định dạng HH:mm')
+    .custom(timeOrderValidator),
   body('isArchived').optional().isBoolean().withMessage('isArchived phải là kiểu boolean'),
   body('quick_updates').optional().isArray().withMessage('quick_updates phải là mảng'),
 ];

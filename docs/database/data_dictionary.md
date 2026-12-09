@@ -1,7 +1,7 @@
 ﻿# 📚 TỪ ĐIỂN DỮ LIỆU CƠ SỞ DỮ LIỆU (DATABASE DATA DICTIONARY)
 ## Luận văn Tốt nghiệp CNTT: Nền tảng Đặt sân Thể thao & Kết nối Cộng đồng PlayNEX
 
-Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ liệu MongoDB của hệ thống PlayNEX, đối chiếu chính xác 100% với tầng Mongoose ODM (`sports-booking-backend/src/models/`).
+Tài liệu này đặc tả đầy đủ **17 Collections** trong cơ sở dữ liệu MongoDB của hệ thống PlayNEX, đối chiếu chính xác 100% với tầng Mongoose ODM (`sports-booking-backend/src/models/`).
 
 ---
 
@@ -62,10 +62,10 @@ Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ
 | `detailed_address` | `String` | Không | Số nhà, tên đường, phường/xã |
 | `region` | `String` | Không | Miền (`Miền Bắc`, `Miền Trung`, `Miền Nam` — `index: true`) |
 | `province` | `String` | Không | Tỉnh / Thành phố (`index: true`) |
-| `latitude` | `Number` | Không | Vĩ độ GPS (`-90` đến `90`, phục vụ tính khoảng cách Haversine & bản đồ OpenStreetMap) |
-| `longitude` | `Number` | Không | Kinh độ GPS (`-180` đến `180`, phục vụ tính khoảng cách Haversine & bản đồ OpenStreetMap) |
+| `latitude` | `Number` | Không | Vĩ độ GPS (`-90` đến `90`, phục vụ tính khoảng cách Haversine & bản đồ Google Maps) |
+| `longitude` | `Number` | Không | Kinh độ GPS (`-180` đến `180`, phục vụ tính khoảng cách Haversine & bản đồ Google Maps) |
 | `open_time` | `String` | Có | Giờ mở cửa định dạng `HH:mm` (mặc định `'06:00'`) |
-| `close_time` | `String` | Có | Giờ đóng cửa định dạng `HH:mm` (mặc định `'22:00'`) |
+| `close_time` | `String` | Có | Giờ đóng cửa định dạng `HH:mm` (`close_time > open_time`, mặc định `'23:00'`) |
 | `isArchived` | `Boolean` | Có | Trạng thái lưu trữ ngừng nhận khách mới mà vẫn bảo toàn sổ cái kế toán (`default: false`, `index: true`) |
 | `sports` | `Array<String>` | Không | Danh sách môn thể thao phục vụ |
 | `amenities` | `Array<String>` | Không | Danh sách tiện ích đi kèm (Wi-Fi, bãi đỗ xe, phòng tắm...) |
@@ -77,6 +77,8 @@ Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ
 | `rating` | `Number` | Có | Điểm đánh giá trung bình (`0` – `5`, mặc định `0`) |
 | `ratingCount` | `Number` | Có | Tổng lượt đánh giá đã duyệt |
 | `slug` | `String` | Không | Đường dẫn thân thiện SEO (`unique: true`, `sparse: true`) |
+| `equipment_catalog` | `Array<EquipmentItem>` | Không | Kho tài sản thiết bị cho thuê tại sân `{ code, name, brand, category, item_type ('returnable'\|'consumable'), pricing_type ('per_session'\|'per_hour'), sizes, image_url, unit, price_per_unit, security_deposit, replacement_fee, total_quantity, maintenance_quantity, is_active, note }` |
+| `lockVersion` | `Number` | Có | Khóa ghi lạc quan (`default: 0`) chống Write Skew khi nhiều khách đặt giữ tồn kho dụng cụ độc lập đồng thời |
 | `status` | `String (Enum)` | Có | `'pending'`, `'approved'`, `'rejected'`, `'locked'` (`index: true`) |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
 
@@ -108,7 +110,11 @@ Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ
 | `group_id` | `ObjectId` | Không | Mã gom nhóm khi đặt nhiều sân liên tiếp trong 1 lần giao dịch (`index: true`) |
 | `start_time` | `Date` | Có | Thời điểm bắt đầu ca chơi |
 | `end_time` | `Date` | Có | Thời điểm kết thúc (`end_time > start_time`, tối thiểu 30 phút) |
-| `total_price` | `Number` | Có | Tổng tiền thuê sân tính tại Server (`min: 0`) |
+| `court_price` | `Number` | Không | Tiền thuê sân gốc trước khi cộng tiền thuê dụng cụ (`min: 0`) |
+| `equipment_items` | `Array<Subdoc>` | Không | Danh sách dụng cụ thuê kèm ca sân `{ equipment_id, name, selected_size, unit, unit_price, quantity, subtotal }` |
+| `equipment_total` | `Number` | Không | Tổng tiền thuê dụng cụ đi kèm (`default: 0`) |
+| `total_price` | `Number` | Có | Tổng giá trị đơn (`court_price + equipment_total`) tính tại Server (`min: 0`) |
+| `split_bill` | `Object` | Không | Cấu hình Quỹ kèo & Chia tiền tự động VietQR `{ enabled, bank_bin, bank_short_name, account_no, account_name, extra_cost, extra_note, participants[] }` |
 | `status` | `String (Enum)` | Có | `'pending'`, `'confirmed'`, `'cancelled'`, `'completed'` (`index: true`) |
 | `payment_method` | `String (Enum)` | Có | `'cash'`, `'bank_transfer'`, `'vnpay'` |
 | `paid` | `Boolean` | Có | Đã thanh toán đủ 100% hay chưa |
@@ -127,14 +133,16 @@ Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ
 | `commission_paid_to_system` | `Boolean` | Có | Chủ sân đã tất toán phí hoa hồng qua VNPay cho sàn PlayNEX (`index: true`) |
 | `commission_paid_at` | `Date` | Không | Thời điểm tất toán hoa hồng |
 | `commission_amount` | `Number` | Có | Số tiền hoa hồng nộp về hệ thống |
-| `dispute_status` | `String (Enum)` | Có | Trạng thái khiếu nại cọc: `'none'`, `'open'`, `'resolved_refunded'`, `'resolved_rejected'` (`index: true`) |
-| `dispute_reason` | `String` | Không | Nội dung khiếu nại của khách hàng |
+| `dispute_status` | `String (Enum)` | Có | Trạng thái khiếu nại cọc: `'none'`, `'reported'`, `'refunded'`, `'rejected'` (`index: true`) |
+| `dispute_reason` | `String` | Không | Nội dung khiếu nại của khách hàng (hoặc yêu cầu hoàn cọc tự động khi hủy đúng hạn / sân hủy / VNPay muộn) |
+| `owner_dispute_response` / `owner_dispute_responded_at` | `String` / `Date` | Không | Nội dung giải trình đối chứng từ phía Chủ sân và thời điểm phản hồi |
 | `dispute_resolved_note` | `String` | Không | Phán quyết xử lý tranh chấp của Admin |
 | `refunded_at` | `Date` | Không | Thời điểm Admin xác nhận hoàn tiền cọc |
 | `checked_in` | `Boolean` | Có | Trạng thái khách đã Check-in nhận sân qua vé điện tử QR ký số (`index: true`, mặc định `false`) |
 | `checked_in_at` | `Date` | Không | Thời điểm Chủ sân xác thực vé QR Check-in thành công |
 | `note` | `String` | Không | Ghi chú của người đặt |
 | `cancel_reason` | `String` | Không | Lý do hủy đơn |
+| `cancelled_by` / `cancelled_at` | `String (Enum)` / `Date` | Không | Tác nhân hủy đơn (`'player'`, `'owner'`, `'admin'`, `'system_timeout'`) và thời điểm hủy (`index: true`) |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
 
 ---
@@ -184,6 +192,10 @@ Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ
 | `end_time` | `Date` | Có | Thời gian kết thúc |
 | `location_text` | `String` | Không | Địa điểm tự do (**Text Index**) |
 | `venue_id` | `ObjectId (Ref: Venue)` | Không | Cụm sân liên kết trên hệ thống (nếu có) |
+| `booking_id` | `ObjectId (Ref: Booking)` | Không | Đơn đặt sân xác thực liên kết 1-chạm (`index: true`) |
+| `booked_court_label` | `String` | Không | Nhãn các sân con đã đặt thực tế (VD: `"Sân Pickleball VIP 1"`) |
+| `booked_equipment_summary` | `String` | Không | Tóm tắt dụng cụ đã thuê kèm ca sân (VD: `"4 cây Vợt Pickleball Carbon"`) |
+| `estimated_share_per_person` | `Number` | Không | Chi phí dự kiến chia đều mỗi thành viên (`default: 0`) |
 | `region` | `String` | Có | Khu vực / Miền (`index: true`) |
 | `province` | `String` | Có | Tỉnh / Thành phố (`index: true`) |
 | `expected_players` | `Number` | Có | Số lượng thành viên cần tuyển (`min: 1`) |
@@ -270,7 +282,8 @@ Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ
 | `key` | `String` | Có | Khóa định danh cấu hình duy nhất (`unique: true`, mặc định `'platform_config'`) |
 | `commissionRate` | `Number` | Có | Tỷ lệ hoa hồng chiết khấu sàn (`0.01` – `0.30`, mặc định `0.05` = 5%) |
 | `vnpayHoldMinutes` | `Number` | Có | Thời gian giữ chỗ đơn cọc VNPay chưa thanh toán (`5` – `60` phút, mặc định `15`) |
-| `maxUnsettledCommissionVnd` | `Number` | Có | Trần nợ hoa hồng tối đa của mỗi Chủ sân (mặc định `1.000.000 VNĐ`) |
+| `cancellationCutoffHours` | `Number` | Có | Thời hạn chốt tự hủy đơn trực tuyến trước giờ bắt đầu ca chơi (`0` – `72` giờ, mặc định `6` giờ) |
+| `maxUnsettledCommissionVnd` | `Number` | Có | Trần nợ hoa hồng tối đa của mỗi Chủ sân (mặc định `2.000.000 VNĐ`) |
 | `autoApproveCleanPosts` | `Boolean` | Có | Tự động xuất bản ngay bài đăng cộng đồng sạch vượt qua bộ lọc từ khóa (`default: true`) |
 | `updatedBy` | `ObjectId (Ref: User)` | Không | Quản trị viên cập nhật cấu hình gần nhất |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
@@ -283,9 +296,42 @@ Tài liệu này đặc tả đầy đủ **16 Collections** trong cơ sở dữ
 | `_id` | `ObjectId` | Có | Khóa chính |
 | `admin_id` | `ObjectId (Ref: User)` | Có | Quản trị viên thực hiện thao tác (`index: true`) |
 | `admin_name` | `String` | Có | Tên hiển thị của Quản trị viên tại thời điểm thao tác |
-| `action` | `String` | Có | Mã hành động (`APPROVE_OWNER_REQUEST`, `RESOLVE_BOOKING_DISPUTE`, `LOCK_OVERDUE_OWNER_VENUES`, `UPDATE_SYSTEM_SETTINGS`... — `index: true`) |
+| `action` | `String` | Có | Mã hành động (`APPROVE_OWNER_REQUEST`, `DISPUTE_APPROVE_REFUND`, `DISPUTE_REJECT`, `LOCK_OVERDUE_OWNER_VENUES`, `APPROVE_RATING`, `APPROVE_POST`, `DELETE_COMMENT`, `UPDATE_SYSTEM_SETTINGS`... — `index: true`) |
 | `target_type` | `String (Enum)` | Có | `'user'`, `'owner'`, `'venue'`, `'owner_request'`, `'booking'`, `'post'`, `'rating'`, `'comment'`, `'system_setting'` (`index: true`) |
 | `target_id` | `String` | Không | Định danh đối tượng chịu tác động |
 | `summary` | `String` | Có | Mô tả tóm tắt hành động phục vụ tra cứu kiểm toán |
 | `metadata` | `Mixed` | Không | Dữ liệu ngữ cảnh chi tiết trước/sau thao tác |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động (`index: { createdAt: -1 }`) |
+
+---
+
+### 17. Collection `equipmentrentals` (`EquipmentRental.js` — Phiếu Cho Thuê Dụng Cụ & Kiểm Thu Thế Chấp)
+| Tên trường | Kiểu dữ liệu | Bắt buộc | Mô tả & Ràng buộc |
+| :--- | :--- | :---: | :--- |
+| `_id` | `ObjectId` | Có | Khóa chính |
+| `rental_code` | `String` | Có | Mã phiếu thuê định danh duy nhất định dạng `EQR-YYMMDD-XXXX` (`unique: true`, `index: true`) |
+| `venue_id` | `ObjectId (Ref: Venue)` | Có | Cụm sân cho thuê dụng cụ (**Compound Index** `{ venue_id: 1, start_time: 1, end_time: 1, status: 1 }`) |
+| `user_id` | `ObjectId (Ref: User)` | Có | Người chơi thuê dụng cụ hoặc Chủ sân tạo phiếu POS (`index: true`) |
+| `booking_id` | `ObjectId (Ref: Booking)` | Không | Liên kết đơn đặt sân (nếu thuộc kênh `with_booking`, `default: null`) |
+| `group_booking_id` | `ObjectId` | Không | Liên kết nhóm đặt nhiều sân (`group_id`, `default: null`) |
+| `court_id` | `ObjectId (Ref: Court)` | Không | Sân con khách đang thi đấu để nhân viên giao/thu hồi đồ |
+| `rental_mode` | `String (Enum)` | Có | Kênh giao dịch: `'with_booking'`, `'standalone_online'`, `'walk_in_pos'` (`index: true`) |
+| `customer_name` / `customer_phone` | `String` | Không | Thông tin người nhận dụng cụ tại quầy lễ tân |
+| `start_time` / `end_time` | `Date` | Có | Khung giờ khóa giữ tồn kho dụng cụ |
+| `duration_hours` | `Number` | Có | Thời lượng thuê tính theo giờ (`min: 0.5`) |
+| `items` | `Array<RentalItem>` | Có | Chi tiết thiết bị thuê `{ equipment_id, code, name, brand, category, item_type, pricing_type, unit, selected_size, unit_price, quantity, returned_good_qty, damaged_or_lost_qty, security_deposit_unit, replacement_fee_unit, subtotal }` |
+| `rental_fee_total` | `Number` | Có | Tổng phí thuê dụng cụ (`min: 0`) |
+| `security_deposit_suggested` | `Number` | Không | Tổng tiền cọc thế chấp đề xuất cho nhóm thiết bị hoàn trả |
+| `collateral_type` | `String (Enum)` | Có | Hình thức thế chấp khi bàn giao: `'none'`, `'cccd'`, `'cash_deposit'`, `'student_card'` |
+| `collateral_note` | `String` | Không | Ghi chú giấy tờ / ngăn tủ giữ thế chấp tại quầy |
+| `deposit_held_amount` | `Number` | Không | Số tiền cọc mặt thực giữ tại quầy (`min: 0`) |
+| `deposit_refunded` | `Boolean` | Có | Đánh dấu đã hoàn trả tiền cọc / giấy tờ thế chấp khi thu hồi (`default: false`) |
+| `compensation_fee` | `Number` | Không | Phụ phí đền bù hư hỏng / mất mát thiết bị (`min: 0`, miễn hoa hồng sàn) |
+| `compensation_note` | `String` | Không | Biên bản kiểm định tình trạng hư hỏng khi thu hồi |
+| `payment_method` / `paid` | `String` / `Boolean` | Có | `'cash'`, `'vnpay'`, `'bundled_booking'` và trạng thái đã thu phí |
+| `commission_amount` / `commission_paid_to_system` | `Number` / `Boolean` | Có | Hoa hồng sàn trên phí thuê độc lập Online (`0đ` đối với `walk_in_pos` và tránh tính trùng với `with_booking`) |
+| `commission_paid_at` / `vnpay_transaction_no` | `Date` / `String` | Không | Thời điểm và mã giao dịch VNPay khi Chủ sân tất toán hoa hồng phiếu thuê dụng cụ độc lập |
+| `status` | `String (Enum)` | Có | Vòng đời 5 trạng thái: `'reserved'`, `'handed_over'`, `'returned'`, `'damaged'`, `'cancelled'` (`index: true`) |
+| `handed_over_at` / `returned_at` | `Date` | Không | Dấu thời gian bàn giao thiết bị và thu hồi cuối ca |
+| `handover_note` / `return_note` / `cancel_reason` | `String` | Không | Ghi chú nghiệp vụ bàn giao, thu hồi hoặc lý do hủy phiếu |
+| `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |

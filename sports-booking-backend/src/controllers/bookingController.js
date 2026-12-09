@@ -36,7 +36,7 @@ const reportDispute = async (req, res, next) => {
         title: 'Khiếu nại / Yêu cầu hoàn cọc đơn đặt sân',
         message: `Khách hàng ${req.user.name} gửi khiếu nại đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${venue?.name || 'Cơ sở'}": ${req.body.reason}`,
         targetId: booking._id,
-        targetUrl: '/admin?tab=bookings',
+        targetUrl: `/admin/bookings/${booking._id}`,
         actorId: req.user._id,
         actorName: req.user.name,
         metadata: {
@@ -45,13 +45,71 @@ const reportDispute = async (req, res, next) => {
           reason: req.body.reason,
         },
       });
+
+      if (venue?.owner_id) {
+        await notificationService.createNotification({
+          user_id: venue.owner_id,
+          type: 'BOOKING_DISPUTE',
+          title: 'Khách hàng gửi khiếu nại đơn đặt sân — Cần giải trình',
+          message: `Khách hàng ${req.user.name} vừa gửi khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${venue.name}": "${req.body.reason}". Vui lòng vào Trung tâm điều hành gửi giải trình đối chứng để Ban quản trị phân xử công tâm.`,
+          targetId: booking._id,
+          targetUrl: '/owner/dashboard',
+          actorId: req.user._id,
+          actorName: req.user.name,
+          metadata: {
+            bookingId: booking._id,
+            venueId: venue._id,
+            reason: req.body.reason,
+          },
+        });
+      }
     } catch (notifErr) {
-      console.error('Lỗi gửi thông báo khiếu nại cho Admin:', notifErr.message);
+      console.error('Lỗi gửi thông báo khiếu nại:', notifErr.message);
     }
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      message: 'Đã gửi khiếu nại / yêu cầu hoàn cọc tới Ban quản trị PlayNEX để đối soát giải quyết.',
+      message: 'Đã gửi khiếu nại tới Ban quản trị PlayNEX và thông báo cho Chủ sân để đối soát hai chiều.',
+      data: { booking },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   PATCH /api/bookings/:id/dispute-response
+// @access  Private (Owner của cơ sở sân liên quan)
+const respondDisputeByOwner = async (req, res, next) => {
+  try {
+    const { booking, venue } = await bookingService.respondToBookingDisputeByOwner(
+      req.params.id,
+      req.user._id,
+      req.body.response
+    );
+
+    try {
+      await notificationService.createNotification({
+        user_id: null,
+        type: 'BOOKING_DISPUTE',
+        title: 'Chủ sân đã gửi giải trình khiếu nại',
+        message: `Chủ sân "${venue?.name || 'Cơ sở'}" đã gửi giải trình cho đơn #${String(booking._id).slice(-6).toUpperCase()}: "${booking.owner_dispute_response}"`,
+        targetId: booking._id,
+        targetUrl: `/admin/bookings/${booking._id}`,
+        actorId: req.user._id,
+        actorName: venue?.name || req.user.name,
+        metadata: {
+          bookingId: booking._id,
+          venueId: venue?._id,
+          ownerResponse: booking.owner_dispute_response,
+        },
+      });
+    } catch (notifErr) {
+      console.error('Lỗi gửi thông báo giải trình khiếu nại cho Admin:', notifErr.message);
+    }
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Đã gửi nội dung giải trình của cơ sở sân tới Ban quản trị PlayNEX!',
       data: { booking },
     });
   } catch (err) {
@@ -138,7 +196,7 @@ const updateBookingStatus = async (req, res, next) => {
       });
     }
 
-    const updated = await bookingService.updateBookingStatusByOwner(req.params.id, req.body);
+    const updated = await bookingService.updateBookingStatusByOwner(req.params.id, req.body, req.user.role);
     res.status(200).json({ success: true, message: 'Cập nhật đơn thành công', data: { booking: updated } });
   } catch (err) {
     next(err);
@@ -171,7 +229,12 @@ const settleCommission = async (req, res, next) => {
 // @access  Private (Owner)
 const getOwnerRevenueReport = async (req, res, next) => {
   try {
-    const report = await bookingService.getOwnerRevenueReport(req.user._id);
+    const report = await bookingService.getOwnerRevenueReport(req.user._id, {
+      period: req.query.period,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      venueId: req.query.venueId,
+    });
     res.status(200).json({ success: true, data: report });
   } catch (err) {
     next(err);
@@ -203,10 +266,94 @@ const verifyTicketCheckIn = async (req, res, next) => {
   }
 };
 
+// @route   GET /api/bookings/:id/matchmaking-prefill
+// @access  Private (Khách đặt đơn)
+const getMatchmakingPrefill = async (req, res, next) => {
+  try {
+    const splitBillService = require('../services/splitBillService');
+    const prefill = await splitBillService.getMatchmakingPrefill(req.params.id, req.user._id);
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: {
+        prefill,
+        existingPost: prefill.existing_post || null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   GET /api/bookings/:id/split-bill
+// @access  Private (Chủ kèo hoặc Thành viên đã được duyệt)
+const getSplitBill = async (req, res, next) => {
+  try {
+    const splitBillService = require('../services/splitBillService');
+    const detail = await splitBillService.getSplitBillDetail(req.params.id, req.user);
+    res.status(HTTP_STATUS.OK).json({ success: true, data: detail });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   PUT /api/bookings/:id/split-bill
+// @access  Private (Chủ kèo)
+const saveSplitBill = async (req, res, next) => {
+  try {
+    const splitBillService = require('../services/splitBillService');
+    const detail = await splitBillService.saveSplitBillConfig(req.params.id, req.user._id, req.body);
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Đã lưu bảng chia tiền & sinh mã VietQR cho cả đội!',
+      data: detail,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   PATCH /api/bookings/:id/split-bill/participants/:participantId
+// @access  Private (Thành viên báo đã CK hoặc Chủ kèo xác nhận đã thu)
+const updateSplitBillParticipant = async (req, res, next) => {
+  try {
+    const splitBillService = require('../services/splitBillService');
+    const detail = await splitBillService.updateParticipantStatus(
+      req.params.id,
+      req.params.participantId,
+      req.user,
+      req.body.action
+    );
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Đã cập nhật trạng thái đóng quỹ thành công!',
+      data: detail,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   POST /api/bookings/:id/split-bill/remind
+// @access  Private (Chủ kèo)
+const remindSplitBill = async (req, res, next) => {
+  try {
+    const splitBillService = require('../services/splitBillService');
+    const result = await splitBillService.remindUnpaidParticipants(req.params.id, req.user);
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: result.message,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   createBooking,
   createWalkInBooking,
   reportDispute,
+  respondDisputeByOwner,
   getMyBookings,
   getVenueBookings,
   cancelBooking,
@@ -216,4 +363,9 @@ module.exports = {
   getOwnerRevenueReport,
   getBookingTicket,
   verifyTicketCheckIn,
+  getMatchmakingPrefill,
+  getSplitBill,
+  saveSplitBill,
+  updateSplitBillParticipant,
+  remindSplitBill,
 };

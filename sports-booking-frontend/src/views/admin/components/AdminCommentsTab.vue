@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   commentsFiltered: {
@@ -20,6 +20,13 @@ const emit = defineEmits(['deleteComment', 'toggleUserStatus', 'openDetail', 'op
 
 const pageSize = 10
 const currentPage = ref(1)
+
+watch(
+  () => props.commentsFiltered.length,
+  () => {
+    currentPage.value = 1
+  }
+)
 
 const totalPages = computed(() => Math.max(1, Math.ceil(props.commentsFiltered.length / pageSize)))
 const paginatedList = computed(() => {
@@ -84,7 +91,7 @@ function formatDateTime(isoString) {
             </div>
           </td>
           <td style="max-width: 320px;">
-            <div style="font-size: 0.9rem; line-height: 1.45; color: #e2e8f0; word-break: break-word;">
+            <div style="font-size: 0.9rem; line-height: 1.45; color: inherit; word-break: break-word;">
               {{ c.content }}
             </div>
           </td>
@@ -93,12 +100,12 @@ function formatDateTime(isoString) {
               <strong style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
                 {{ c.post_id?.title || 'Bài viết đã bị gỡ' }}
               </strong>
-              <small v-if="c.post_id?.sport" style="color: #38bdf8;">
+              <small v-if="c.post_id?.sport" style="color: #0284c7;">
                 🏷️ {{ c.post_id.sport }}
               </small>
             </div>
           </td>
-          <td style="white-space: nowrap; font-size: 0.85rem; color: #94a3b8;">
+          <td style="white-space: nowrap; font-size: 0.85rem; opacity: 0.75;">
             {{ formatDateTime(c.createdAt) }}
           </td>
           <td>
@@ -125,7 +132,6 @@ function formatDateTime(isoString) {
                   placeholder: 'Nhập lý do xóa bình luận để thông báo đến người dùng (bắt buộc)...'
                 })"
               >
-                <font-awesome-icon icon="trash-can" v-if="false" />
                 {{ actionLoadingId === c._id ? 'Đang xóa...' : 'Xóa' }}
               </button>
             </div>
@@ -146,7 +152,7 @@ function formatDateTime(isoString) {
       </tbody>
     </table>
 
-    <div v-if="totalPages > 1" class="pagination-bar">
+    <div v-if="totalPages > 1" class="pagination-wrap">
       <button
         type="button"
         class="page-btn"

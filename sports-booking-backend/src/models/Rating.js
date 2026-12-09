@@ -7,7 +7,7 @@ const ratingSchema = new mongoose.Schema(
     booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking' },
     score: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, trim: true, default: '' },
-    owner_reply: { type: String, trim: true, default: '' },
+    owner_reply: { type: String, trim: true, maxlength: 500, default: '' },
     owner_replied_at: { type: Date, default: null },
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
   },

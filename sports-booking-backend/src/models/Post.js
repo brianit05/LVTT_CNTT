@@ -52,6 +52,29 @@ const postSchema = new mongoose.Schema(
       ref: 'Venue',
       set: (v) => (v === '' || v === null || v === 'null' || v === 'undefined' ? undefined : v),
     },
+    booking_id: {
+      // Tùy chọn: tham chiếu trực tiếp đơn đặt sân đã có trên hệ thống (1-chạm tìm đồng đội sau đặt sân)
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Booking',
+      default: null,
+      index: true,
+      set: (v) => (v === '' || v === null || v === 'null' || v === 'undefined' ? null : v),
+    },
+    booked_court_label: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    booked_equipment_summary: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    estimated_share_per_person: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     region: {
       type: String,
       required: [true, 'Vui lòng chọn khu vực'],

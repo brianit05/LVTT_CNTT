@@ -146,10 +146,10 @@ const posts = ref([])
 const postsLoading = ref(false)
 const postActionLoadingId = ref(null)
 
-// --- GENERIC REJECTION MODAL STATE ---
+// --- GENERIC REJECTION / ACTION MODAL STATE ---
 const genericRejectModal = reactive({
   isOpen: false,
-  type: '', // 'post' | 'request' | 'venue' | 'review' | 'booking'
+  type: '', // 'post' | 'request' | 'venue' | 'review' | 'booking' | 'comment' | 'dispute_refund' | 'dispute_reject' | 'owner_remind' | 'owner_lock_venues' | 'delete_post'
   targetItem: null,
   targetId: null,
   targetName: '',
@@ -157,6 +157,8 @@ const genericRejectModal = reactive({
   title: 'Từ chối yêu cầu',
   badge: 'Kiểm duyệt hệ thống',
   placeholder: 'Nhập lý do cụ thể (bắt buộc)...',
+  confirmText: 'Xác nhận thực hiện',
+  reasonLabel: 'Lý do xử lý / Ghi chú gửi thông báo',
   extraStatus: null,
   reason: '',
   loading: false,
@@ -172,8 +174,10 @@ function openGenericRejectModal(config) {
   genericRejectModal.title = config.title || 'Từ chối yêu cầu'
   genericRejectModal.badge = config.badge || 'Kiểm duyệt hệ thống'
   genericRejectModal.placeholder = config.placeholder || 'Nhập lý do cụ thể gửi thông báo đến người dùng (bắt buộc)...'
+  genericRejectModal.confirmText = config.confirmText || 'Xác nhận thực hiện'
+  genericRejectModal.reasonLabel = config.reasonLabel || 'Lý do xử lý / Ghi chú gửi thông báo'
   genericRejectModal.extraStatus = config.extraStatus || null
-  genericRejectModal.reason = ''
+  genericRejectModal.reason = config.defaultReason || ''
   genericRejectModal.loading = false
 }
 
@@ -198,6 +202,11 @@ async function confirmGenericReject() {
       toastStore.show('Đã từ chối bài đăng và gửi thông báo lý do đến tác giả.', 'success')
       await loadPosts()
       closeDetail()
+    } else if (type === 'delete_post') {
+      await api.delete(`/admin/posts/${id}`)
+      toastStore.show('Đã xóa bài đăng cộng đồng.', 'success')
+      await loadPosts()
+      closeDetail()
     } else if (type === 'request') {
       await reviewRequest(id, 'rejected', reason)
       toastStore.show('Đã từ chối yêu cầu và gửi thông báo lý do.', 'success')
@@ -219,16 +228,42 @@ async function confirmGenericReject() {
       toastStore.show('Đã gỡ bình luận vi phạm và gửi thông báo lý do đến tác giả.', 'success')
       await loadComments()
       closeDetail()
+    } else if (type === 'dispute_refund' || type === 'dispute_reject') {
+      const resolution = type === 'dispute_refund' ? 'refund' : 'reject'
+      const { data } = await api.patch(`/admin/bookings/${id}/resolve-dispute`, {
+        resolution,
+        note: reason,
+      })
+      toastStore.show(data?.message || 'Đã xử lý khiếu nại thành công!', 'success')
+      await loadBookings()
+    } else if (type === 'owner_remind' || type === 'owner_lock_venues') {
+      const action = type === 'owner_lock_venues' ? 'lock_venues' : 'remind'
+      const { data } = await api.post(`/admin/owners/${id}/debt-action`, {
+        action,
+        reason,
+      })
+      toastStore.show(data?.message || 'Đã thực hiện thao tác quản lý công nợ!', 'success')
+      await Promise.all([
+        loadDashboard(),
+        api.get('/admin/owners').then((r) => {
+          owners.value = r.data?.data?.owners || []
+        }),
+      ])
     }
     closeGenericRejectModal()
   } catch (err) {
-    toastStore.show(err.response?.data?.message || 'Có lỗi xảy ra khi xử lý từ chối.', 'error')
+    toastStore.show(err.response?.data?.message || 'Có lỗi xảy ra khi thực hiện thao tác.', 'error')
   } finally {
     genericRejectModal.loading = false
   }
 }
 
-function handleDetailReject(type, item, extraStatus) {
+function handleDetailReject(typeOrConfig, item, extraStatus) {
+  if (typeOrConfig && typeof typeOrConfig === 'object') {
+    openGenericRejectModal(typeOrConfig)
+    return
+  }
+  const type = typeOrConfig
   if (type === 'request') {
     openGenericRejectModal({
       type: 'request',
@@ -373,58 +408,41 @@ async function updateBookingStatus(id, newStatus, reason = '') {
   }
 }
 
-async function handleResolveDispute(booking, resolution) {
-  const promptMsg =
-    resolution === 'refund'
-      ? `Nhập ghi chú chấp thuận khiếu nại & xác nhận hoàn tiền cọc cho đơn #${String(booking._id).slice(-6).toUpperCase()}:`
-      : `Nhập lý do từ chối yêu cầu khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()}:`
-  const defaultNote =
-    resolution === 'refund'
+function handleResolveDispute(booking, resolution) {
+  const isRefund = resolution === 'refund'
+  const ownerReplySummary = booking.owner_dispute_response
+    ? ` | Giải trình Chủ sân: "${booking.owner_dispute_response}"`
+    : ' | Chủ sân chưa gửi giải trình'
+  openGenericRejectModal({
+    type: isRefund ? 'dispute_refund' : 'dispute_reject',
+    item: booking,
+    targetName: `Đơn #${String(booking._id).slice(-6).toUpperCase()} — Khách KN: "${booking.dispute_reason || '—'}"${ownerReplySummary}`,
+    targetLabel: 'Hồ sơ đối chứng hai chiều:',
+    title: isRefund ? 'Chấp thuận khiếu nại & Hoàn tiền cọc' : 'Từ chối yêu cầu khiếu nại',
+    badge: 'Xử lý tranh chấp sàn',
+    reasonLabel: 'Ghi chú kết luận gửi tới khách hàng & chủ sân',
+    confirmText: isRefund ? 'Xác nhận hoàn cọc' : 'Xác nhận từ chối',
+    defaultReason: isRefund
       ? 'Xác nhận sự cố vận hành tại sân — Đã phê duyệt hoàn trả tiền cọc qua cổng thanh toán.'
-      : 'Khách hàng hủy quá thời hạn quy định — Không đủ điều kiện hoàn cọc.'
-  const note = window.prompt(promptMsg, defaultNote)
-  if (note === null) return
-
-  actionLoadingId.value = booking._id
-  try {
-    const { data } = await api.patch(`/admin/bookings/${booking._id}/resolve-dispute`, {
-      resolution,
-      note: note.trim(),
-    })
-    toastStore.show(data?.message || 'Đã xử lý khiếu nại thành công!', 'success')
-    await loadBookings()
-  } catch (err) {
-    toastStore.show(err.response?.data?.message || 'Không thể xử lý khiếu nại.', 'error')
-  } finally {
-    actionLoadingId.value = null
-  }
+      : 'Khách hàng hủy quá thời hạn quy định — Không đủ điều kiện hoàn cọc.',
+  })
 }
 
-async function handleOwnerDebtAction(owner, action) {
+function handleOwnerDebtAction(owner, action) {
   const isLock = action === 'lock_venues'
-  const note = window.prompt(
-    isLock
-      ? `Nhập lý do tạm khóa các cơ sở sân đang nợ phí hoa hồng của Chủ sân "${owner.name}":`
-      : `Nhập lời nhắn nhắc quyết toán hoa hồng gửi tới Chủ sân "${owner.name}":`,
-    isLock
+  openGenericRejectModal({
+    type: isLock ? 'owner_lock_venues' : 'owner_remind',
+    item: owner,
+    targetName: `${owner.name} (${owner.email})`,
+    targetLabel: 'Chủ cơ sở sân:',
+    title: isLock ? 'Tạm khóa các cơ sở sân quá hạn nợ' : 'Gửi nhắc nhở quyết toán hoa hồng',
+    badge: 'Quản trị công nợ đối tác',
+    reasonLabel: isLock ? 'Lý do tạm khóa cơ sở' : 'Nội dung nhắc quyết toán',
+    confirmText: isLock ? 'Xác nhận khóa cơ sở' : 'Gửi thông báo nhắc nợ',
+    defaultReason: isLock
       ? 'Tạm khóa hiển thị cơ sở do chưa tất toán công nợ hoa hồng sàn đúng kỳ hạn.'
-      : 'Vui lòng truy cập Bảng quản lý sân để quyết toán khoản phí hoa hồng sàn đang chờ thu.'
-  )
-  if (note === null) return
-
-  actionLoadingId.value = owner._id
-  try {
-    const { data } = await api.post(`/admin/owners/${owner._id}/debt-action`, {
-      action,
-      reason: note.trim(),
-    })
-    toastStore.show(data?.message || 'Đã thực hiện thao tác quản lý công nợ!', 'success')
-    await Promise.all([loadDashboard(), api.get('/admin/owners').then((r) => { owners.value = r.data?.data?.owners || [] })])
-  } catch (err) {
-    toastStore.show(err.response?.data?.message || 'Thao tác công nợ thất bại.', 'error')
-  } finally {
-    actionLoadingId.value = null
-  }
+      : 'Vui lòng truy cập Bảng quản lý sân để quyết toán khoản phí hoa hồng sàn đang chờ thu.',
+  })
 }
 
 async function loadBookings() {
@@ -463,18 +481,19 @@ async function approvePost(id) {
   }
 }
 
-async function deletePost(id) {
-  if (!confirm('Bạn có chắc chắn muốn xóa bài đăng này?')) return
-  postActionLoadingId.value = id
-  try {
-    await api.delete(`/admin/posts/${id}`)
-    await loadPosts()
-    setRequestMessage('Đã xóa bài đăng thành công.')
-  } catch (e) {
-    setRequestMessage(e.response?.data?.message || 'Không thể xóa bài đăng.')
-  } finally {
-    postActionLoadingId.value = null
-  }
+function deletePost(id) {
+  const found = posts.value.find((p) => String(p._id) === String(id))
+  openGenericRejectModal({
+    type: 'delete_post',
+    item: found || { _id: id },
+    targetName: found?.title || `Bài đăng #${String(id).slice(-6).toUpperCase()}`,
+    targetLabel: 'Bài đăng sẽ bị xóa vĩnh viễn:',
+    title: 'Xác nhận xóa bài đăng',
+    badge: 'Quản trị nội dung cộng đồng',
+    reasonLabel: 'Ghi chú quản trị',
+    confirmText: 'Xóa vĩnh viễn',
+    defaultReason: 'Bài đăng vi phạm tiêu chuẩn cộng đồng PlayNEX.',
+  })
 }
 
 const filteredPosts = computed(() => {
@@ -567,10 +586,38 @@ function formatDetailValue(value) {
   return String(value)
 }
 
-async function openDetail(type, item) {
+const DETAIL_TYPE_TO_SECTION = {
+  user: 'users',
+  owner: 'owners',
+  venue: 'venues',
+  booking: 'bookings',
+  request: 'requests',
+  post: 'posts',
+  review: 'reviews',
+  comment: 'comments',
+}
+
+function navigateSection(sectionId) {
+  selectedDetail.value = null
+  activeSection.value = sectionId
+  const targetPath = sectionId === 'overview' ? '/admin' : `/admin/${sectionId}`
+  if (route.path !== targetPath || Object.keys(route.query || {}).length > 0) {
+    router.push(targetPath)
+  }
+}
+
+async function openDetail(type, item, { skipUrlSync = false } = {}) {
   if (!item?._id) {
     selectedDetail.value = { type, item }
     return
+  }
+
+  const sec = DETAIL_TYPE_TO_SECTION[type]
+  if (!skipUrlSync && sec) {
+    const detailPath = `/admin/${sec}/${item._id}`
+    if (route.path !== detailPath) {
+      router.replace({ path: detailPath, query: route.query })
+    }
   }
 
   const endpointMap = {
@@ -579,6 +626,11 @@ async function openDetail(type, item) {
     venue: `/admin/venues/${item._id}`,
     booking: `/admin/bookings/${item._id}`,
     request: `/admin/requests/${item._id}`,
+  }
+
+  if (!endpointMap[type]) {
+    selectedDetail.value = { type, item }
+    return
   }
 
   try {
@@ -596,14 +648,15 @@ function closeDetail() {
   selectedDetail.value = null
   const cleanQuery = { ...route.query }
   let hasId = false
-  ;['requestId', 'venueId', 'bookingId', 'postId', 'userId', 'ownerId'].forEach((k) => {
+  ;['requestId', 'venueId', 'bookingId', 'postId', 'userId', 'ownerId', 'ratingId'].forEach((k) => {
     if (cleanQuery[k]) {
       delete cleanQuery[k]
       hasId = true
     }
   })
-  if (hasId) {
-    router.replace({ query: cleanQuery })
+  const basePath = activeSection.value === 'overview' ? '/admin' : `/admin/${activeSection.value}`
+  if (route.params?.id || route.path !== basePath || hasId) {
+    router.replace({ path: basePath, query: cleanQuery })
   }
 }
 
@@ -664,6 +717,13 @@ function getBookingDetailFields(item) {
   const court = item.court_id || {}
   const owner = venue.owner_id || {}
 
+  const cancelActorMap = {
+    player: 'Khách hàng tự hủy',
+    owner: 'Chủ sân hủy',
+    admin: 'Quản trị viên hủy',
+    system_timeout: 'Hệ thống tự hủy (Quá hạn cọc VNPay)',
+  }
+
   return [
     ['Mã đơn', `#${String(item._id || '').slice(-6).toUpperCase()}`],
     ['Khách hàng', user.name || '—'],
@@ -675,12 +735,17 @@ function getBookingDetailFields(item) {
     ['Thời gian bắt đầu', item.start_time ? new Date(item.start_time).toLocaleString('vi-VN') : '—'],
     ['Thời gian kết thúc', item.end_time ? new Date(item.end_time).toLocaleString('vi-VN') : '—'],
     ['Tổng tiền đơn', currency.format(Number(item.total_price || 0))],
-    ['Hoa hồng nền tảng (5%)', currency.format(Number(item.total_price || 0) * 0.05)],
+    ['Tiền cọc VNPay', item.deposit_paid ? `Đã cọc ${currency.format(Number(item.deposit_amount || 0))}` : 'Chưa đặt cọc'],
+    ['Hoa hồng nền tảng', currency.format(item.commission !== undefined ? Number(item.commission) : Math.round(Number(item.total_price || 0) * 0.05))],
     ['Hình thức thanh toán', item.payment_method === 'vnpay' ? 'VNPay' : item.payment_method === 'bank_transfer' ? 'Chuyển khoản' : 'Tiền mặt'],
     ['Trạng thái thanh toán', item.paid ? 'Đã thanh toán' : 'Chưa thanh toán'],
     ['Trạng thái đơn', formatStatus(item.status)],
+    ['Bên thực hiện hủy', item.cancelled_by ? (cancelActorMap[item.cancelled_by] || item.cancelled_by) : '—'],
     ['Ghi chú', item.note || 'Không có'],
     ['Lý do hủy (nếu có)', item.cancel_reason || '—'],
+    ['Nội dung khiếu nại của Khách', item.dispute_reason || '—'],
+    ['Nội dung giải trình của Chủ sân', item.owner_dispute_response || 'Chưa có giải trình'],
+    ['Kết luận phân xử của Admin', item.dispute_resolved_note || '—'],
     ['Ngày tạo đơn', item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'],
   ]
 }
@@ -851,10 +916,10 @@ const filteredRequests = computed(() => {
   })
 })
 
-async function reviewRequest(id, status) {
+async function reviewRequest(id, status, reason = '') {
   actionLoadingId.value = id
   try {
-    await api.patch(`/owner-requests/${id}/review`, { status })
+    await api.patch(`/admin/requests/${id}/review`, { status, note: reason })
     await loadDashboard()
     setRequestMessage(status === 'approved' ? 'Đã duyệt yêu cầu thành công.' : 'Đã từ chối yêu cầu.')
   } catch (error) {
@@ -899,91 +964,118 @@ async function moderateRating(id, action, reason = '') {
   }
 }
 
-async function syncRouteWithView() {
-  const tab = route.query?.tab || route.query?.section
+function resolveAdminSectionFromRoute() {
+  const rawTab = route.query?.tab || route.query?.section
+  if (rawTab) return rawTab === 'ratings' ? 'reviews' : String(rawTab)
   const path = route.path || ''
-  const paramId = (route.params?.id && String(route.params.id) !== 'undefined' && String(route.params.id).length === 24) ? String(route.params.id) : null
+  if (path.startsWith('/admin/bookings')) return 'bookings'
+  if (path.startsWith('/admin/requests')) return 'requests'
+  if (path.startsWith('/admin/venues')) return 'venues'
+  if (path.startsWith('/admin/posts')) return 'posts'
+  if (path.startsWith('/admin/comments')) return 'comments'
+  if (path.startsWith('/admin/users')) return 'users'
+  if (path.startsWith('/admin/owners')) return 'owners'
+  if (path.startsWith('/admin/reviews') || path.startsWith('/admin/ratings')) return 'reviews'
+  if (path.startsWith('/admin/settings')) return 'settings'
+  return 'overview'
+}
 
-  if (tab === 'bookings' || path.includes('/admin/bookings')) {
-    activeSection.value = 'bookings'
+activeSection.value = resolveAdminSectionFromRoute()
+
+async function syncRouteWithView() {
+  const nextSection = resolveAdminSectionFromRoute()
+  activeSection.value = nextSection
+
+  const paramId =
+    route.params?.id && String(route.params.id) !== 'undefined' && String(route.params.id).length === 24
+      ? String(route.params.id)
+      : null
+
+  const alreadyShowingId = (id) => id && String(selectedDetail.value?.item?._id || '') === String(id)
+
+  if (nextSection === 'bookings') {
     const targetBookingId = route.query?.bookingId || paramId
-    if (targetBookingId && bookings.value?.length) {
+    if (targetBookingId && bookings.value?.length && !alreadyShowingId(targetBookingId)) {
       const found = bookings.value.find((b) => String(b._id) === String(targetBookingId))
       if (found) {
-        await openDetail('booking', found)
+        await openDetail('booking', found, { skipUrlSync: true })
         if (route.query?.bookingId) {
           const { bookingId: _b, ...cleanQ } = route.query
-          router.replace({ query: cleanQ })
+          router.replace({ path: `/admin/bookings/${targetBookingId}`, query: cleanQ })
         }
       }
     }
-  } else if (tab === 'requests' || path.includes('/admin/requests')) {
-    activeSection.value = 'requests'
+  } else if (nextSection === 'requests') {
     const targetRequestId = route.query?.requestId || paramId
-    if (targetRequestId && requests.value?.length) {
+    if (targetRequestId && requests.value?.length && !alreadyShowingId(targetRequestId)) {
       const found = requests.value.find((r) => String(r._id) === String(targetRequestId))
       if (found) {
-        await openDetail('request', found)
+        await openDetail('request', found, { skipUrlSync: true })
         if (route.query?.requestId) {
           const { requestId: _r, ...cleanQ } = route.query
-          router.replace({ query: cleanQ })
+          router.replace({ path: `/admin/requests/${targetRequestId}`, query: cleanQ })
         }
       }
     }
-  } else if (tab === 'venues' || path.includes('/admin/venues')) {
-    activeSection.value = 'venues'
+  } else if (nextSection === 'venues') {
     const targetVenueId = route.query?.venueId || paramId
-    if (targetVenueId && venues.value?.length) {
+    if (targetVenueId && venues.value?.length && !alreadyShowingId(targetVenueId)) {
       const found = venues.value.find((v) => String(v._id) === String(targetVenueId))
       if (found) {
-        await openDetail('venue', found)
+        await openDetail('venue', found, { skipUrlSync: true })
         if (route.query?.venueId) {
           const { venueId: _v, ...cleanQ } = route.query
-          router.replace({ query: cleanQ })
+          router.replace({ path: `/admin/venues/${targetVenueId}`, query: cleanQ })
         }
       }
     }
-  } else if (tab === 'posts' || path.includes('/admin/posts')) {
-    activeSection.value = 'posts'
+  } else if (nextSection === 'posts') {
     const targetPostId = route.query?.postId || paramId
-    if (targetPostId && posts.value?.length) {
+    if (targetPostId && posts.value?.length && !alreadyShowingId(targetPostId)) {
       const found = posts.value.find((p) => String(p._id) === String(targetPostId))
       if (found) {
         selectedDetail.value = { type: 'post', item: found }
         if (route.query?.postId) {
           const { postId: _p, ...cleanQ } = route.query
-          router.replace({ query: cleanQ })
+          router.replace({ path: `/admin/posts/${targetPostId}`, query: cleanQ })
         }
       }
     }
-  } else if (tab === 'users' || path.includes('/admin/users')) {
-    activeSection.value = 'users'
+  } else if (nextSection === 'users') {
     const targetUserId = route.query?.userId || paramId
-    if (targetUserId && users.value?.length) {
+    if (targetUserId && users.value?.length && !alreadyShowingId(targetUserId)) {
       const found = users.value.find((u) => String(u._id) === String(targetUserId))
       if (found) {
-        await openDetail('user', found)
+        await openDetail('user', found, { skipUrlSync: true })
         if (route.query?.userId) {
           const { userId: _u, ...cleanQ } = route.query
-          router.replace({ query: cleanQ })
+          router.replace({ path: `/admin/users/${targetUserId}`, query: cleanQ })
         }
       }
     }
-  } else if (tab === 'owners' || path.includes('/admin/owners')) {
-    activeSection.value = 'owners'
+  } else if (nextSection === 'owners') {
     const targetOwnerId = route.query?.ownerId || paramId
-    if (targetOwnerId && owners.value?.length) {
+    if (targetOwnerId && owners.value?.length && !alreadyShowingId(targetOwnerId)) {
       const found = owners.value.find((o) => String(o._id) === String(targetOwnerId))
       if (found) {
-        await openDetail('owner', found)
+        await openDetail('owner', found, { skipUrlSync: true })
         if (route.query?.ownerId) {
           const { ownerId: _o, ...cleanQ } = route.query
-          router.replace({ query: cleanQ })
+          router.replace({ path: `/admin/owners/${targetOwnerId}`, query: cleanQ })
         }
       }
     }
-  } else if (tab) {
-    activeSection.value = String(tab)
+  } else if (nextSection === 'reviews') {
+    const targetRatingId = route.query?.ratingId || paramId
+    if (targetRatingId && ratings.value?.length && !alreadyShowingId(targetRatingId)) {
+      const found = ratings.value.find((r) => String(r._id) === String(targetRatingId))
+      if (found) {
+        selectedDetail.value = { type: 'review', item: found }
+      }
+    }
+  }
+  if (!paramId && !route.query?.requestId && !route.query?.venueId && !route.query?.bookingId && !route.query?.postId && !route.query?.userId && !route.query?.ownerId && !route.query?.ratingId) {
+    selectedDetail.value = null
   }
 }
 
@@ -1023,7 +1115,7 @@ async function loadDashboard() {
 
     stats.value = [
       {
-        label: 'DOANH THU HOA HỒNG (5%)',
+        label: 'DOANH THU HOA HỒNG SÀN',
         value: currency.format(Number(dashboard.value.stats?.revenueThisMonth || 0)),
         change: `${dashboard.value.trends?.bookings ?? 0}%`,
         trend: Number(dashboard.value.trends?.bookings || 0) >= 0 ? 'up' : 'down',
@@ -1102,7 +1194,7 @@ watch(
   () => [route.query?.tab, route.query?.section],
   ([tab, sec]) => {
     const target = tab || sec
-    if (target) activeSection.value = String(target)
+    if (target) activeSection.value = target === 'ratings' ? 'reviews' : String(target)
   },
   { immediate: true },
 )
@@ -1117,7 +1209,7 @@ watch(
     <AdminSidebar
       :nav-sections="navSections"
       :active-section="activeSection"
-      @update:active-section="activeSection = $event"
+      @update:active-section="navigateSection"
     />
 
     <main class="admin-main-panel">
@@ -1130,6 +1222,7 @@ watch(
         :theme="adminTheme"
         @toggle-theme="toggleTheme"
         @refresh="loadDashboard"
+        @navigate="navigateSection"
       />
 
       <div v-if="loading" class="admin-loading-banner">
@@ -1313,6 +1406,7 @@ watch(
       @toggle-user="(user) => { toggleUser(user); closeDetail(); }"
       @change-venue-status="(venue, status) => { changeVenueStatus(venue, status); closeDetail(); }"
       @update-booking-status="(id, status) => { updateBookingStatus(id, status); closeDetail(); }"
+      @approve-post="(id) => { approvePost(id); closeDetail(); }"
       @moderate-rating="(id, action) => { moderateRating(id, action); closeDetail(); }"
       @open-reject-modal="handleDetailReject"
     />
@@ -1325,6 +1419,8 @@ watch(
       :target-name="genericRejectModal.targetName"
       :target-label="genericRejectModal.targetLabel"
       :placeholder="genericRejectModal.placeholder"
+      :confirm-text="genericRejectModal.confirmText"
+      :reason-label="genericRejectModal.reasonLabel"
       :reason="genericRejectModal.reason"
       :loading="genericRejectModal.loading"
       @update:reason="genericRejectModal.reason = $event"

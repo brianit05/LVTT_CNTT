@@ -94,8 +94,15 @@ const approvePost = async (req, res, next) => {
     post.reviewedAt = new Date();
     await post.save();
 
-    // Tự động đánh dấu đã đọc thông báo Admin
+    // Tự động đánh dấu đã đọc thông báo Admin & lưu vết Audit Log
     await notificationService.markAdminNotificationsAsReadByTarget([post._id]);
+    await auditService.recordAuditLog({
+      adminUser: req.user,
+      action: 'APPROVE_POST',
+      targetType: 'post',
+      targetId: post._id,
+      summary: `Phê duyệt bài đăng cộng đồng "${post.title}"`,
+    });
 
     // Tạo notification cho tác giả bài đăng
     await notificationService.createNotification({
@@ -158,8 +165,16 @@ const rejectPost = async (req, res, next) => {
     post.rejectionReason = reason;
     await post.save();
 
-    // Tự động đánh dấu đã đọc thông báo Admin
+    // Tự động đánh dấu đã đọc thông báo Admin & lưu vết Audit Log
     await notificationService.markAdminNotificationsAsReadByTarget([post._id]);
+    await auditService.recordAuditLog({
+      adminUser: req.user,
+      action: 'REJECT_POST',
+      targetType: 'post',
+      targetId: post._id,
+      summary: `Từ chối bài đăng "${post.title}"`,
+      metadata: { reason },
+    });
 
     // Tạo notification cho tác giả bài đăng
     await notificationService.createNotification({
@@ -206,6 +221,14 @@ const deletePost = async (req, res, next) => {
     await Promise.all([
       Comment.deleteMany({ post_id: post._id }),
       PostParticipant.deleteMany({ post_id: post._id }),
+      notificationService.markAdminNotificationsAsReadByTarget([post._id]),
+      auditService.recordAuditLog({
+        adminUser: req.user,
+        action: 'DELETE_POST',
+        targetType: 'post',
+        targetId: post._id,
+        summary: `Xóa vĩnh viễn bài đăng cộng đồng "${post.title}"`,
+      }),
     ]);
 
     res.status(200).json({

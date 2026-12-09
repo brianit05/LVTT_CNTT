@@ -12,7 +12,7 @@ const {
 const router = express.Router();
 
 router.get('/', optionalProtect, postController.listPosts);
-router.get('/:id', postController.getPost);
+router.get('/:id', optionalProtect, postController.getPost);
 router.get('/:id/comments', postController.listComments);
 
 router.post('/', protect, validate(createPostValidation), postController.createPost);

@@ -2,6 +2,7 @@
   mongodb:
     image: mongo:7.0
     container_name: playnex-mongodb
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     restart: always
     ports:
       - "27017:27017"
@@ -9,6 +10,17 @@
       - mongo_data:/data/db
     environment:
       - MONGO_INITDB_DATABASE=sports_booking
+    healthcheck:
+      test: >
+        mongosh --quiet --eval "
+        try {
+          rs.status().ok
+        } catch (e) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] }).ok
+        }"
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   backend:
     build:
@@ -23,13 +35,23 @@
     environment:
       - TZ=Asia/Ho_Chi_Minh
       - PORT=5000
-      - MONGO_URI=mongodb://mongodb:27017/sports_booking
+      - MONGO_URI=mongodb://mongodb:27017/sports_booking?replicaSet=rs0&directConnection=true
       - JWT_SECRET=${JWT_SECRET:-playnex_secret_jwt_key_2026_graduation_thesis}
+      - TICKET_HMAC_SECRET=${TICKET_HMAC_SECRET:-playnex_qr_hmac_secret_2026_graduation_thesis}
       - CLIENT_URL=http://localhost:3000
+      - VNP_TMN_CODE=${VNP_TMN_CODE:-CGXZPL01}
+      - VNP_HASH_SECRET=${VNP_HASH_SECRET:-XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN}
+      - VNP_URL=${VNP_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      - VNP_API=${VNP_API:-https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
       - VNP_RETURN_URL=http://localhost:3000/payment/vnpay-return
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - NODE_ENV=development
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
 
   frontend:
     build:

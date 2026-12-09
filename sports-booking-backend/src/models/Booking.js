@@ -41,6 +41,55 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    court_price: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    equipment_items: {
+      type: [
+        {
+          equipment_id: { type: mongoose.Schema.Types.ObjectId, required: true },
+          name: { type: String, required: true, trim: true },
+          selected_size: { type: String, trim: true, default: '' },
+          unit: { type: String, trim: true, default: 'cái' },
+          unit_price: { type: Number, required: true, min: 0 },
+          quantity: { type: Number, required: true, min: 1 },
+          subtotal: { type: Number, required: true, min: 0 },
+        },
+      ],
+      default: [],
+    },
+    equipment_total: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    split_bill: {
+      enabled: { type: Boolean, default: false },
+      bank_bin: { type: String, trim: true, default: '970422' },
+      bank_short_name: { type: String, trim: true, default: 'MBBank' },
+      account_no: { type: String, trim: true, default: '' },
+      account_name: { type: String, trim: true, default: '' },
+      extra_cost: { type: Number, min: 0, default: 0 },
+      extra_note: { type: String, trim: true, default: '' },
+      participants: {
+        type: [
+          {
+            user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+            name: { type: String, required: true, trim: true },
+            is_host: { type: Boolean, default: false },
+            share_weight: { type: Number, min: 0, default: 1 },
+            amount: { type: Number, min: 0, default: 0 },
+            status: { type: String, enum: ['unpaid', 'claimed', 'paid'], default: 'unpaid' },
+            paid_at: { type: Date, default: null },
+            transfer_memo: { type: String, trim: true, default: '' },
+          },
+        ],
+        default: [],
+      },
+      updated_at: { type: Date, default: null },
+    },
     status: {
       type: String,
       enum: ['pending', 'confirmed', 'cancelled', 'completed'],
@@ -125,6 +174,16 @@ const bookingSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    cancelled_by: {
+      type: String,
+      enum: ['', 'player', 'owner', 'admin', 'system_timeout'],
+      default: '',
+      index: true,
+    },
+    cancelled_at: {
+      type: Date,
+      default: null,
+    },
     is_walk_in: {
       type: Boolean,
       default: false,
@@ -150,6 +209,15 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    owner_dispute_response: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    owner_dispute_responded_at: {
+      type: Date,
+      default: null,
     },
     dispute_resolved_note: {
       type: String,

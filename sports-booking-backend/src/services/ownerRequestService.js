@@ -180,6 +180,10 @@ const reviewRequest = async (requestId, reviewerId, status, note) => {
       if (venue) {
         venue.status = status === 'approved' ? 'approved' : 'rejected';
         await venue.save();
+        if (status === 'approved') {
+          const { ensureCourts } = require('./venueService');
+          await ensureCourts(venue);
+        }
       }
     }
   }
@@ -216,7 +220,7 @@ const reviewRequest = async (requestId, reviewerId, status, note) => {
       title: notifTitle,
       message: notifMessage,
       targetId: request._id,
-      targetUrl: isVenueRegistration ? '/dashboard' : (isApproved ? '/dashboard' : '/owner/register'),
+      targetUrl: isVenueRegistration ? '/owner/venues' : (isApproved ? '/owner/dashboard' : '/owner/register'),
       actorId: reviewerId,
       actorName: 'Admin',
       metadata: {

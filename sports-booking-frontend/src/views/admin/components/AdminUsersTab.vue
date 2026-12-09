@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   filteredUsers: {
@@ -24,6 +24,13 @@ const emit = defineEmits(['openDetail', 'toggleUser'])
 
 const pageSize = 10
 const currentPage = ref(1)
+
+watch(
+  () => props.filteredUsers.length,
+  () => {
+    currentPage.value = 1
+  }
+)
 
 const totalPages = computed(() => Math.max(1, Math.ceil(props.filteredUsers.length / pageSize)))
 const paginatedList = computed(() => {

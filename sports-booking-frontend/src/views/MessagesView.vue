@@ -89,8 +89,11 @@ async function loadFriends() {
 async function select(friend) {
   active.value = friend
   if (friend?.user?._id) {
+    chatStore.setActiveFriend(friend.user._id)
     chatStore.markFriendRead(friend.user._id)
     joinChatRoom(friend.user._id)
+  } else {
+    chatStore.setActiveFriend(null)
   }
   await loadMessages(true)
 }
@@ -205,6 +208,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  chatStore.setActiveFriend(null)
   const sock = connectSocket()
   if (sock) {
     sock.off('receive_message', handleIncomingRealtimeMessage)
@@ -215,7 +219,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="h-[calc(100dvh-72px)] min-h-0 bg-slate-50 text-slate-900 flex overflow-hidden">
+  <main class="h-[calc(100dvh-64px)] sm:h-[calc(100dvh-96px)] min-h-0 bg-slate-50 text-slate-900 flex overflow-hidden">
     
     <!-- =======================================================
          LEFT SIDEBAR: CONTACTS & FRIEND REQUESTS (LIGHT + NEON THEME)
@@ -393,7 +397,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="md:hidden flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
-              @click="active = null"
+              @click="active = null; chatStore.setActiveFriend(null)"
               title="Quay lại danh sách chat"
             >
               <svg viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
@@ -461,12 +465,13 @@ onBeforeUnmount(() => {
               >
                 <!-- Attached image -->
                 <div v-if="message.image_url" class="mb-2 overflow-hidden rounded-xl">
-                  <img
-                    :src="message.image_url"
-                    alt="Ảnh trong tin nhắn"
-                    class="max-h-64 sm:max-h-80 w-auto rounded-xl object-cover hover:scale-105 transition duration-200 cursor-pointer"
-                    @click="window.open(message.image_url, '_blank')"
-                  />
+                  <a :href="message.image_url" target="_blank" rel="noopener noreferrer" class="block">
+                    <img
+                      :src="message.image_url"
+                      alt="Ảnh trong tin nhắn"
+                      class="max-h-64 sm:max-h-80 w-auto rounded-xl object-cover hover:scale-105 transition duration-200 cursor-pointer"
+                    />
+                  </a>
                 </div>
 
                 <!-- Text Content -->

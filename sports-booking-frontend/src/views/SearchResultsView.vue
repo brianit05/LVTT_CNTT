@@ -5,6 +5,7 @@ import api from '../services/api'
 import { formatVND } from '../services/pricing'
 import { useToastStore } from '../stores/toast'
 import { calculateHaversineDistanceKm, requestBrowserGeolocation } from '../utils/geo'
+import { buildCleanSearchQuery, parseCleanSearchQuery } from '../utils/urlParams'
 import GlassTiltVenueCard from '../components/common/GlassTiltVenueCard.vue'
 
 const route = useRoute()
@@ -27,15 +28,16 @@ const activeDropdown = ref(null) // 'sport' | 'region' | 'province' | null
 const provinceSearch = ref('')
 const provinceInputRef = ref(null)
 
+const initialParsedQuery = parseCleanSearchQuery(route.query)
 const filters = reactive({
-  keyword: route.query.keyword || '',
-  area: route.query.area || '',
-  sport: route.query.sport || '',
-  region: route.query.region || '',
-  province: route.query.province || '',
-  priceRange: route.query.priceRange || '',
-  onlyDeals: route.query.onlyDeals === 'true',
-  highRatingOnly: route.query.highRatingOnly === 'true',
+  keyword: initialParsedQuery.keyword,
+  area: initialParsedQuery.area,
+  sport: initialParsedQuery.sport,
+  region: initialParsedQuery.region,
+  province: initialParsedQuery.province,
+  priceRange: initialParsedQuery.priceRange,
+  onlyDeals: initialParsedQuery.onlyDeals,
+  highRatingOnly: initialParsedQuery.highRatingOnly,
 })
 
 // Slide index tracker for each sport category in slideshow mode
@@ -297,7 +299,7 @@ const singleSportFilteredVenues = computed(() => {
   })
 })
 
-// Group venues by each sport for the Slideshow Sections (always groups baseFilteredVenues!)
+// Group venues by each sport for the Slideshow Sections (chỉ hiển thị các môn thực sự có sân khớp bộ lọc)
 const sportSections = computed(() => {
   return sportsList
     .filter((s) => s.value) // Exclude "Tất cả môn"
@@ -326,6 +328,7 @@ const sportSections = computed(() => {
         pagedVenues,
       }
     })
+    .filter((section) => section.totalVenues > 0)
 })
 
 function prevSlide(sportValue) {
@@ -392,15 +395,7 @@ async function fetchVenues() {
 function applyFilters() {
   router.push({
     name: 'search',
-    query: {
-      keyword: filters.keyword || undefined,
-      sport: filters.sport || undefined,
-      region: filters.region && filters.region !== 'Tất cả' ? filters.region : undefined,
-      province: filters.province && filters.province !== 'Tất cả' ? filters.province : undefined,
-      priceRange: filters.priceRange || undefined,
-      onlyDeals: filters.onlyDeals ? 'true' : undefined,
-      highRatingOnly: filters.highRatingOnly ? 'true' : undefined,
-    },
+    query: buildCleanSearchQuery(filters),
   })
 }
 
@@ -502,13 +497,14 @@ onUnmounted(() => {
 watch(
   () => route.query,
   (newQuery) => {
-    filters.keyword = newQuery.keyword || ''
-    filters.sport = newQuery.sport || ''
-    filters.region = newQuery.region || ''
-    filters.province = newQuery.province || ''
-    filters.priceRange = newQuery.priceRange || ''
-    filters.onlyDeals = newQuery.onlyDeals === 'true'
-    filters.highRatingOnly = newQuery.highRatingOnly === 'true'
+    const parsed = parseCleanSearchQuery(newQuery)
+    filters.keyword = parsed.keyword
+    filters.sport = parsed.sport
+    filters.region = parsed.region
+    filters.province = parsed.province
+    filters.priceRange = parsed.priceRange
+    filters.onlyDeals = parsed.onlyDeals
+    filters.highRatingOnly = parsed.highRatingOnly
   }
 )
 </script>
@@ -1107,6 +1103,7 @@ watch(
                 class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#96c421] focus:outline-none transition shadow-sm"
               >
                 <option value="recommended">Nổi bật nhất</option>
+                <option v-if="userCoords" value="distance">Gần tôi nhất (km)</option>
                 <option value="rating">Đánh giá cao nhất</option>
                 <option value="price-asc">Giá: Thấp đến Cao</option>
                 <option value="price-desc">Giá: Cao đến Thấp</option>
@@ -1177,7 +1174,11 @@ watch(
           <article
             v-for="v in singleSportFilteredVenues"
             :key="v._id"
-            class="group relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm transition-all duration-200 hover:border-slate-900/30 hover:shadow-lg"
+            role="link"
+            tabindex="0"
+            class="group relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm transition-all duration-200 hover:border-slate-900/30 hover:shadow-lg cursor-pointer"
+            @click="router.push({ name: 'venue-detail', params: { id: v.slug || v._id } })"
+            @keydown.enter="router.push({ name: 'venue-detail', params: { id: v.slug || v._id } })"
           >
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
               
@@ -1200,7 +1201,7 @@ watch(
 
               <!-- Content (Center) -->
               <div class="sm:col-span-5 lg:col-span-6 space-y-1.5">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                   <span
                     v-for="sport in (v.sports || []).slice(0, 2)"
                     :key="sport"
@@ -1211,7 +1212,10 @@ watch(
                   </span>
                   <span class="text-xs font-bold text-amber-950 flex items-center gap-1 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/80">
                     <font-awesome-icon icon="fa-solid fa-star" class="text-amber-500 text-[10px]" />
-                    <span>{{ Number(v.rating || 0).toFixed(1) }}</span>
+                    <span>{{ Number(v.rating || 0) > 0 ? Number(v.rating).toFixed(1) : 'Mới' }}</span>
+                  </span>
+                  <span class="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                    {{ v.open_time || '06:00' }}–{{ v.close_time || '22:00' }}
                   </span>
                   <span
                     v-if="typeof v.distanceKm === 'number'"
@@ -1234,20 +1238,19 @@ watch(
               <!-- Price & CTA (Right) -->
               <div class="sm:col-span-3 lg:col-span-3 flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                 <div class="text-left sm:text-right">
-                  <span class="text-[10px] uppercase font-bold text-slate-400 block">Giá thuê</span>
-                  <strong class="font-display text-lg font-extrabold text-slate-900">
+                  <span class="text-[10px] uppercase font-bold text-slate-400 block">Giá thuê từ</span>
+                  <strong class="font-display text-lg font-extrabold text-slate-900 font-mono">
                     {{ formatVND(v.price_per_hour || 0) }}
                   </strong>
                   <span class="text-[10px] text-slate-500"> /giờ</span>
                 </div>
 
-                <RouterLink
-                  :to="{ name: 'venue-detail', params: { id: v.slug || v._id } }"
-                  class="inline-flex items-center gap-1.5 rounded-xl bg-[#BEEA4E] hover:bg-[#b0df3c] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition hover:-translate-y-0.5"
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-xl bg-[#BEEA4E] group-hover:bg-[#b0df3c] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition group-hover:-translate-y-0.5"
                 >
                   <span>Đặt ngay</span>
                   <font-awesome-icon icon="fa-solid fa-arrow-right" class="text-xs" />
-                </RouterLink>
+                </span>
               </div>
 
             </div>

@@ -130,6 +130,9 @@ const getDisplayTitle = (n) => {
   if (n.type === 'POST_JOIN_REJECTED') {
     return 'Yêu cầu tham gia bị từ chối'
   }
+  if (n.type === 'POST_COMMENT') {
+    return 'Bình luận mới trên bài đăng của bạn'
+  }
   if (n.type === 'REQUEST_APPROVED') {
     return 'Yêu cầu làm chủ sân đã được phê duyệt'
   }
@@ -210,26 +213,35 @@ const dismissNotification = (id) => {
   notificationStore.dismissAlert(strId)
 }
 
+function normalizeNotificationUrl(rawUrl) {
+  if (!rawUrl) return ''
+  const url = String(rawUrl).trim()
+  if (url === '/social') return '/community'
+  if (url === '/owner-registration' || url === '/owner-register') return '/owner/register'
+  if (url === '/dashboard' || url === '/owner-dashboard') return '/owner/dashboard'
+  if (url.startsWith('/dashboard?tab=')) {
+    const tab = new URLSearchParams(url.split('?')[1] || '').get('tab')
+    return tab && tab !== 'schedule' ? `/owner/${tab}` : '/owner/dashboard'
+  }
+  if (url === '/admin/ratings/pending' || url === '/admin/ratings' || url === '/admin?tab=ratings') {
+    return '/admin/reviews'
+  }
+  if (url.startsWith('/admin/ratings/')) {
+    return `/admin/reviews/${url.slice('/admin/ratings/'.length)}`
+  }
+  if (url.startsWith('/admin?tab=')) {
+    const tab = new URLSearchParams(url.split('?')[1] || '').get('tab')
+    const mapped = tab === 'ratings' ? 'reviews' : tab
+    return mapped && mapped !== 'overview' ? `/admin/${mapped}` : '/admin'
+  }
+  return url
+}
+
 const handleAction = async (n) => {
   try {
     dismissNotification(n._id)
     await notificationStore.markAsRead(n._id)
-    let url = n.targetUrl
-    if (url === '/admin/posts' || url?.startsWith('/admin/posts/')) {
-      url = '/admin?tab=posts'
-    } else if (url === '/admin/requests' || url?.startsWith('/admin/requests/')) {
-      url = '/admin?tab=requests'
-    } else if (url === '/admin/venues' || url?.startsWith('/admin/venues/')) {
-      url = '/admin?tab=venues'
-    } else if (url === '/admin/users' || url?.startsWith('/admin/users/')) {
-      url = '/admin?tab=users'
-    } else if (url === '/admin/owners' || url?.startsWith('/admin/owners/')) {
-      url = '/admin?tab=owners'
-    } else if (url === '/admin/bookings' || url?.startsWith('/admin/bookings/')) {
-      url = '/admin?tab=bookings'
-    } else if (url === '/admin/ratings' || url?.startsWith('/admin/ratings/')) {
-      url = '/admin?tab=ratings'
-    }
+    const url = normalizeNotificationUrl(n.targetUrl)
     if (url) {
       router.push(url)
     }

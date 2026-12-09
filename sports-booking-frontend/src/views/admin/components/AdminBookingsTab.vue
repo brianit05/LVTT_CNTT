@@ -169,6 +169,13 @@ const paginatedList = computed(() => {
   return filteredList.value.slice(start, start + pageSize)
 })
 
+watch(
+  () => filteredList.value.length,
+  () => {
+    currentPage.value = 1
+  }
+)
+
 function formatTimeSlot(start, end) {
   if (!start || !end) return '—'
   const s = new Date(start)
@@ -357,6 +364,13 @@ function formatTimeSlot(start, end) {
                 style="background: rgba(244, 63, 94, 0.2); color: #fb7185; font-size: 0.68rem"
               >
                 ⚠️ Đang khiếu nại
+              </span>
+              <span
+                v-if="booking.dispute_status === 'reported' && booking.owner_dispute_response"
+                class="code-badge"
+                style="font-size: 0.63rem; color: #86efac"
+              >
+                ✓ Sân đã giải trình
               </span>
               <span
                 v-else-if="booking.dispute_status === 'refunded'"

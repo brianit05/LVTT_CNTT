@@ -126,29 +126,35 @@ const handleNotifClick = async (notif) => {
       // ignore
     }
   }
-  let url = notif.targetUrl
-  if (url === '/admin/posts' || url?.startsWith('/admin/posts/')) {
-    url = '/admin?tab=posts'
-  } else if (url === '/admin/requests' || url?.startsWith('/admin/requests/')) {
-    url = '/admin?tab=requests'
-  } else if (url === '/admin/venues' || url?.startsWith('/admin/venues/')) {
-    url = '/admin?tab=venues'
-  } else if (url === '/admin/users' || url?.startsWith('/admin/users/')) {
-    url = '/admin?tab=users'
-  } else if (url === '/admin/owners' || url?.startsWith('/admin/owners/')) {
-    url = '/admin?tab=owners'
-  } else if (url === '/admin/bookings' || url?.startsWith('/admin/bookings/')) {
-    url = '/admin?tab=bookings'
-  } else if (url === '/admin/ratings' || url?.startsWith('/admin/ratings/')) {
-    url = '/admin?tab=ratings'
-  }
+  const url = normalizeNotificationUrl(notif.targetUrl)
   if (url) {
     router.push(url)
   }
 }
 
-// =========================================================
-// MENU TOGGLES & ACTIONS
+function normalizeNotificationUrl(rawUrl) {
+  if (!rawUrl) return ''
+  const url = String(rawUrl).trim()
+  if (url === '/social') return '/community'
+  if (url === '/owner-registration' || url === '/owner-register') return '/owner/register'
+  if (url === '/dashboard' || url === '/owner-dashboard') return '/owner/dashboard'
+  if (url.startsWith('/dashboard?tab=')) {
+    const tab = new URLSearchParams(url.split('?')[1] || '').get('tab')
+    return tab && tab !== 'schedule' ? `/owner/${tab}` : '/owner/dashboard'
+  }
+  if (url === '/admin/ratings/pending' || url === '/admin/ratings' || url === '/admin?tab=ratings') {
+    return '/admin/reviews'
+  }
+  if (url.startsWith('/admin/ratings/')) {
+    return `/admin/reviews/${url.slice('/admin/ratings/'.length)}`
+  }
+  if (url.startsWith('/admin?tab=')) {
+    const tab = new URLSearchParams(url.split('?')[1] || '').get('tab')
+    const mapped = tab === 'ratings' ? 'reviews' : tab
+    return mapped && mapped !== 'overview' ? `/admin/${mapped}` : '/admin'
+  }
+  return url
+}
 // =========================================================
 const closeMobileMenu = () => {
   menuOpen.value = false
@@ -534,13 +540,13 @@ onBeforeUnmount(() => {
                     v-if="auth.isOwner"
                     to="/owner/register"
                     class="flex items-center justify-between p-2 rounded-xl transition-all duration-150 group/item hover:bg-slate-100 hover:translate-x-1"
-                    :class="route.path === '/owner/register' || route.path === '/owner-registration' ? 'bg-[#BEEA4E] text-slate-950 font-black shadow-sm' : 'text-slate-700 hover:text-slate-950'"
+                    :class="route.path === '/owner/register' ? 'bg-[#BEEA4E] text-slate-950 font-black shadow-sm' : 'text-slate-700 hover:text-slate-950'"
                     @click="closeAllMenus"
                   >
                     <div class="flex items-center gap-2.5 min-w-0">
                       <span
                         class="flex h-7 w-7 items-center justify-center rounded-lg text-xs shrink-0 transition-colors"
-                        :class="route.path === '/owner/register' || route.path === '/owner-registration' ? 'bg-slate-950/10 text-slate-950' : 'bg-slate-100 text-slate-600 group-hover/item:bg-slate-200 group-hover/item:text-slate-950'"
+                        :class="route.path === '/owner/register' ? 'bg-slate-950/10 text-slate-950' : 'bg-slate-100 text-slate-600 group-hover/item:bg-slate-200 group-hover/item:text-slate-950'"
                       >
                         <font-awesome-icon icon="fa-solid fa-city" />
                       </span>
@@ -554,37 +560,37 @@ onBeforeUnmount(() => {
 
                   <RouterLink
                     v-if="auth.isOwner || auth.isAdmin"
-                    to="/dashboard"
+                    to="/owner/dashboard"
                     class="flex items-center justify-between p-2 rounded-xl transition-all duration-150 group/item hover:bg-slate-100 hover:translate-x-1"
-                    :class="route.path.startsWith('/dashboard') ? 'bg-[#BEEA4E] text-slate-950 font-black shadow-sm' : 'text-slate-700 hover:text-slate-950'"
+                    :class="route.path.startsWith('/owner') && route.path !== '/owner/register' ? 'bg-[#BEEA4E] text-slate-950 font-black shadow-sm' : 'text-slate-700 hover:text-slate-950'"
                     @click="closeAllMenus"
                   >
                     <div class="flex items-center gap-2.5 min-w-0">
                       <span
                         class="flex h-7 w-7 items-center justify-center rounded-lg text-xs shrink-0 transition-colors"
-                        :class="route.path.startsWith('/dashboard') ? 'bg-slate-950/10 text-slate-950' : 'bg-slate-100 text-slate-600 group-hover/item:bg-slate-200 group-hover/item:text-slate-950'"
+                        :class="route.path.startsWith('/owner') && route.path !== '/owner/register' ? 'bg-slate-950/10 text-slate-950' : 'bg-slate-100 text-slate-600 group-hover/item:bg-slate-200 group-hover/item:text-slate-950'"
                       >
                         <font-awesome-icon icon="fa-solid fa-gauge-high" />
                       </span>
                       <div class="flex flex-col min-w-0 text-left">
                         <span class="text-xs font-bold truncate leading-tight">Quản lý sân bãi</span>
-                        <span class="text-[10px] truncate leading-tight" :class="route.path.startsWith('/dashboard') ? 'text-slate-800' : 'text-slate-400'">Bảng điều khiển chủ sân</span>
+                        <span class="text-[10px] truncate leading-tight" :class="route.path.startsWith('/owner') && route.path !== '/owner/register' ? 'text-slate-800' : 'text-slate-400'">Bảng điều khiển chủ sân</span>
                       </div>
                     </div>
-                    <font-awesome-icon icon="fa-solid fa-chevron-right" class="text-[9px] transition-transform group-hover/item:translate-x-0.5" :class="route.path.startsWith('/dashboard') ? 'text-slate-950' : 'text-slate-400 group-hover/item:text-slate-950'" />
+                    <font-awesome-icon icon="fa-solid fa-chevron-right" class="text-[9px] transition-transform group-hover/item:translate-x-0.5" :class="route.path.startsWith('/owner') && route.path !== '/owner/register' ? 'text-slate-950' : 'text-slate-400 group-hover/item:text-slate-950'" />
                   </RouterLink>
 
                   <RouterLink
                     v-if="auth.isAdmin"
                     to="/admin"
                     class="flex items-center justify-between p-2 rounded-xl transition-all duration-150 group/item hover:bg-slate-100 hover:translate-x-1"
-                    :class="route.path === '/admin' ? 'bg-[#BEEA4E] text-slate-950 font-black shadow-sm' : 'text-slate-700 hover:text-slate-950'"
+                    :class="route.path.startsWith('/admin') ? 'bg-[#BEEA4E] text-slate-950 font-black shadow-sm' : 'text-slate-700 hover:text-slate-950'"
                     @click="closeAllMenus"
                   >
                     <div class="flex items-center gap-2.5 min-w-0">
                       <span
                         class="flex h-7 w-7 items-center justify-center rounded-lg text-xs shrink-0 transition-colors"
-                        :class="route.path === '/admin' ? 'bg-slate-950/10 text-slate-950' : 'bg-slate-100 text-slate-600 group-hover/item:bg-slate-200 group-hover/item:text-slate-950'"
+                        :class="route.path.startsWith('/admin') ? 'bg-slate-950/10 text-slate-950' : 'bg-slate-100 text-slate-600 group-hover/item:bg-slate-200 group-hover/item:text-slate-950'"
                       >
                         <font-awesome-icon icon="fa-solid fa-sliders" />
                       </span>
@@ -755,7 +761,7 @@ onBeforeUnmount(() => {
 
             <RouterLink
               v-if="auth.isOwner || auth.isAdmin"
-              to="/dashboard"
+              to="/owner/dashboard"
               class="flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-900 transition"
               @click="closeMobileMenu"
             >

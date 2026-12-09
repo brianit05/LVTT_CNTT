@@ -101,28 +101,36 @@ onBeforeUnmount(() => {
               ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-2 border-emerald-300 shadow-emerald-500/30'
               : toastStore.type === 'error'
                 ? 'bg-gradient-to-r from-rose-600 to-red-700 text-white border-2 border-rose-300 shadow-rose-600/30'
-                : 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 font-semibold border-2 border-amber-200 shadow-amber-500/40'
+                : toastStore.type === 'info'
+                  ? 'bg-gradient-to-r from-sky-600 to-blue-700 text-white border-2 border-sky-300 shadow-sky-500/30'
+                  : 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 font-semibold border-2 border-amber-200 shadow-amber-500/40'
           ]"
         >
           <span
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-bold shadow-md"
             :class="[
-              toastStore.type === 'success'
+              toastStore.type === 'success' || toastStore.type === 'error' || toastStore.type === 'info'
                 ? 'bg-white/20 text-white border border-white/30'
-                : toastStore.type === 'error'
-                  ? 'bg-white/20 text-white border border-white/30'
-                  : 'bg-slate-950/20 text-slate-950 border border-slate-950/30'
+                : 'bg-slate-950/20 text-slate-950 border border-slate-950/30'
             ]"
           >
-            {{ toastStore.type === 'success' ? '✓' : toastStore.type === 'error' ? '✕' : '⏳' }}
+            {{ toastStore.type === 'success' ? '✓' : toastStore.type === 'error' ? '✕' : toastStore.type === 'info' ? 'ℹ' : '⏳' }}
           </span>
 
           <div class="flex-1 min-w-0">
             <p
               class="font-black tracking-wide uppercase text-[11px]"
-              :class="toastStore.type === 'warning' || !toastStore.type ? 'text-slate-950' : 'text-white'"
+              :class="toastStore.type === 'warning' || (!toastStore.type && toastMessage) ? 'text-slate-950' : 'text-white'"
             >
-              {{ toastStore.type === 'success' ? 'Thành công' : toastStore.type === 'error' ? 'Từ chối / Lỗi' : 'Thông báo chờ xác nhận' }}
+              {{
+                toastStore.type === 'success'
+                  ? 'Thành công'
+                  : toastStore.type === 'error'
+                    ? 'Từ chối / Lỗi'
+                    : toastStore.type === 'info'
+                      ? 'Thông báo hệ thống'
+                      : 'Lưu ý'
+              }}
             </p>
             <p class="mt-0.5 text-xs font-medium leading-snug">
               {{ toastMessage || toastStore.message }}

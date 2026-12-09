@@ -45,9 +45,18 @@ export const useAuthStore = defineStore('auth', {
         const { data } = await api.get('/auth/me')
         const user = data.data.user
         const profile = data.data.profile || null
+        const membershipTier = data.data.membershipTier || null
+        const activityStats = data.data.activityStats || null
         const mergedUser = profile
-          ? { ...user, avatar: profile.avatar || user.avatar, role: user.role || profile.role, profile }
-          : user
+          ? {
+              ...user,
+              avatar: profile.avatar || user.avatar,
+              role: user.role || profile.role,
+              profile,
+              membershipTier,
+              activityStats,
+            }
+          : { ...user, membershipTier, activityStats }
         this.user = mergedUser
         const storage = localStorage.getItem('sanviet_token') ? localStorage : sessionStorage
         storage.setItem('sanviet_user', JSON.stringify(mergedUser))
@@ -64,9 +73,18 @@ export const useAuthStore = defineStore('auth', {
       const { data } = await api.put('/auth/profile', payload)
       const user = data.data.user
       const profile = data.data.profile || null
+      const membershipTier = data.data.membershipTier || this.user?.membershipTier || null
+      const activityStats = data.data.activityStats || this.user?.activityStats || null
       const mergedUser = profile
-        ? { ...user, avatar: profile.avatar || user.avatar, profile }
-        : user
+        ? {
+            ...user,
+            avatar: profile.avatar || user.avatar,
+            role: user.role || profile.role,
+            profile,
+            membershipTier,
+            activityStats,
+          }
+        : { ...user, membershipTier, activityStats }
       this.user = mergedUser
       const storage = localStorage.getItem('sanviet_token') ? localStorage : sessionStorage
       storage.setItem('sanviet_user', JSON.stringify(mergedUser))

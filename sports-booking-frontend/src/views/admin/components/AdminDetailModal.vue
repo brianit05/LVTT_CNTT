@@ -157,48 +157,73 @@ const rawFields = computed(() => {
 // 1. Image fields (ảnh đơn lẻ hoặc danh sách ảnh)
 // 2. Long text fields (mô tả, ghi chú)
 // 3. Regular tabular fields
+const backendOrigin = (() => {
+  const raw = String(import.meta.env.VITE_API_URL || '').trim()
+  if (!raw || raw.startsWith('/')) return ''
+  return raw.replace(/\/api\/?$/, '')
+})()
+
+function isMediaUrl(val) {
+  if (typeof val !== 'string') return false
+  const s = val.trim()
+  return s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/uploads/') || s.startsWith('data:image/')
+}
+
+function resolveMediaUrl(val) {
+  if (!isMediaUrl(val)) return ''
+  const s = val.trim()
+  if (s.startsWith('/uploads/') && backendOrigin) {
+    return `${backendOrigin}${s}`
+  }
+  return s
+}
+
+const headerAvatarUrl = computed(() => {
+  const raw =
+    props.selectedDetail.item?.avatar ||
+    (props.selectedDetail.type === 'venue' ? props.selectedDetail.item?.images?.[0] : '')
+  return resolveMediaUrl(raw)
+})
+
 const imageList = computed(() => {
   const list = []
   const item = props.selectedDetail.item || {}
 
+  const pushUnique = (rawUrl, title, type, badgeColor) => {
+    const resolved = resolveMediaUrl(rawUrl)
+    if (!resolved) return
+    if (!list.some((x) => x.url === resolved)) {
+      list.push({ url: resolved, title, type, badgeColor })
+    }
+  }
+
   // 1. Giấy phép kinh doanh
   const licenseUrl = item.business_license_url || item.payload?.venueId?.business_license_url || item.venue?.business_license_url || item.payload?.business_license_url
-  if (licenseUrl && typeof licenseUrl === 'string' && licenseUrl.startsWith('http')) {
-    list.push({ url: licenseUrl, title: 'Giấy phép kinh doanh cơ sở', type: 'Giấy phép KD', badgeColor: 'bg-amber-500' })
-  }
+  pushUnique(licenseUrl, 'Giấy phép kinh doanh cơ sở', 'Giấy phép KD', 'bg-amber-500')
 
   // 2. Hình ảnh căn cước công dân / giấy tờ tùy thân của người đăng ký chủ sân
   const idFront = item.applicantProfile?.identity_card_front || item.profile?.identity_card_front || item.payload?.identity_card_front || item.payload?.id_card_front || item.payload?.cccd_front
-  if (idFront && typeof idFront === 'string' && idFront.startsWith('http')) {
-    list.push({ url: idFront, title: 'Ảnh CCCD/CMND (Mặt trước)', type: 'CCCD Mặt trước', badgeColor: 'bg-indigo-600' })
-  }
+  pushUnique(idFront, 'Ảnh CCCD/CMND (Mặt trước)', 'CCCD Mặt trước', 'bg-indigo-600')
+
   const idBack = item.applicantProfile?.identity_card_back || item.profile?.identity_card_back || item.payload?.identity_card_back || item.payload?.id_card_back || item.payload?.cccd_back
-  if (idBack && typeof idBack === 'string' && idBack.startsWith('http')) {
-    list.push({ url: idBack, title: 'Ảnh CCCD/CMND (Mặt sau)', type: 'CCCD Mặt sau', badgeColor: 'bg-indigo-600' })
-  }
+  pushUnique(idBack, 'Ảnh CCCD/CMND (Mặt sau)', 'CCCD Mặt sau', 'bg-indigo-600')
 
   // 3. Ảnh đại diện / Chân dung người đăng ký
   const avatarUrl = item.user_id?.avatar || item.applicantProfile?.avatar || item.profile?.avatar || item.avatar
-  if (avatarUrl && typeof avatarUrl === 'string' && avatarUrl.startsWith('http')) {
-    list.push({ url: avatarUrl, title: `Ảnh chân dung: ${item.user_id?.name || item.name || 'Người đăng ký'}`, type: 'Ảnh chân dung', badgeColor: 'bg-purple-600' })
-  }
+  pushUnique(avatarUrl, `Ảnh chân dung: ${item.user_id?.name || item.name || 'Người đăng ký'}`, 'Ảnh chân dung', 'bg-purple-600')
 
   // 4. Hình ảnh sân
   const venueImages = item.images || item.payload?.venueId?.images || item.venue?.images || item.payload?.images || []
   if (Array.isArray(venueImages)) {
     venueImages.forEach((img, idx) => {
-      if (img && typeof img === 'string' && img.startsWith('http')) {
-        list.push({ url: img, title: `Hình ảnh cơ sở sân #${idx + 1}`, type: 'Hình ảnh sân', badgeColor: 'bg-emerald-600' })
-      }
+      pushUnique(img, `Hình ảnh cơ sở sân #${idx + 1}`, 'Hình ảnh sân', 'bg-emerald-600')
     })
   }
 
   // 5. Từ fields trả về
   rawFields.value.forEach(([label, val]) => {
-    if (typeof val === 'string' && val.startsWith('http') && (val.match(/\.(jpeg|jpg|png|webp|avif)/i) || label.toLowerCase().includes('ảnh') || label.toLowerCase().includes('giấy phép'))) {
-      if (!list.some(x => x.url === val)) {
-        list.push({ url: val, title: label, type: label, badgeColor: 'bg-blue-600' })
-      }
+    if (isMediaUrl(val) && (val.match(/\.(jpeg|jpg|png|webp|avif)/i) || label.toLowerCase().includes('ảnh') || label.toLowerCase().includes('giấy phép'))) {
+      pushUnique(val, label, label, 'bg-blue-600')
     }
   })
 
@@ -241,8 +266,8 @@ function isHighlightField(label) {
         <div class="flex items-center gap-3.5 min-w-0">
           <div class="h-12 w-12 rounded-2xl bg-[#F3FCE0] border border-[#BEEA4E] text-[#4d7c0f] flex items-center justify-center text-xl shrink-0 shadow-sm shadow-[#BEEA4E]/30">
             <img
-              v-if="selectedDetail.item.avatar || (selectedDetail.type === 'venue' && selectedDetail.item.images?.[0])"
-              :src="selectedDetail.item.avatar || selectedDetail.item.images?.[0]"
+              v-if="headerAvatarUrl"
+              :src="headerAvatarUrl"
               alt="Avatar"
               class="h-full w-full object-cover rounded-2xl"
             />

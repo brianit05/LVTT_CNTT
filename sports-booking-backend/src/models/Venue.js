@@ -114,6 +114,45 @@ const venueSchema = new mongoose.Schema(
       default: 'pending',
       index: true,
     },
+    lockVersion: {
+      type: Number,
+      default: 0,
+    },
+    equipment_catalog: {
+      type: [
+        {
+          code: { type: String, trim: true, default: '' },
+          name: { type: String, required: true, trim: true },
+          brand: { type: String, trim: true, default: '' },
+          category: {
+            type: String,
+            enum: ['racket', 'ball', 'shoes', 'apparel', 'accessory', 'other'],
+            default: 'racket',
+          },
+          item_type: {
+            type: String,
+            enum: ['returnable', 'consumable'],
+            default: 'returnable',
+          },
+          pricing_type: {
+            type: String,
+            enum: ['per_session', 'per_hour'],
+            default: 'per_session',
+          },
+          unit: { type: String, trim: true, default: 'cái' },
+          sizes: { type: [String], default: [] },
+          image_url: { type: String, trim: true, default: '' },
+          price_per_unit: { type: Number, required: true, min: 0, default: 0 },
+          security_deposit: { type: Number, min: 0, default: 0 },
+          replacement_fee: { type: Number, min: 0, default: 0 },
+          total_quantity: { type: Number, required: true, min: 0, default: 1 },
+          maintenance_quantity: { type: Number, min: 0, default: 0 },
+          is_active: { type: Boolean, default: true },
+          note: { type: String, trim: true, default: '' },
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );

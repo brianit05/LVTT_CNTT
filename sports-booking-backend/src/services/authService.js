@@ -5,9 +5,11 @@ const PasswordReset = require('../models/PasswordReset');
 const Venue = require('../models/Venue');
 const Booking = require('../models/Booking');
 const Rating = require('../models/Rating');
+const Post = require('../models/Post');
 const { ROLES, HTTP_STATUS } = require('../constants');
 const generateToken = require('../utils/generateToken');
 const { sendPasswordResetOtpEmail } = require('../utils/emailService');
+const { evaluatePlayerMembership, evaluateOwnerMembership } = require('./reputationService');
 
 /**
  * Đăng ký người dùng mới.
@@ -92,6 +94,87 @@ const getUserProfile = async (userId) => {
   }
 
   return profile;
+};
+
+const getAccountReputationSummary = async (user) => {
+  if (!user?._id) return { membershipTier: null, activityStats: null };
+
+  const [postCount, userBookingsRaw, ratingCount, ownerVenues] = await Promise.all([
+    Post.countDocuments({ user_id: user._id }),
+    Booking.find({ user_id: user._id, is_walk_in: { $ne: true } })
+      .select('_id group_id status dispute_status cancelled_by')
+      .lean(),
+    Rating.countDocuments({ user_id: user._id, status: 'approved' }),
+    user.role === 'owner'
+      ? Venue.find({ owner_id: user._id, status: 'approved' })
+          .select('_id rating ratingCount')
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const seenGroups = new Map();
+  for (const b of userBookingsRaw || []) {
+    const key = b.group_id ? String(b.group_id) : String(b._id);
+    if (!seenGroups.has(key)) {
+      seenGroups.set(key, b);
+    }
+  }
+  const distinctBookings = Array.from(seenGroups.values());
+  const validBookingsCount = distinctBookings.filter((b) => b.status !== 'cancelled').length;
+  const completedBookingCount = distinctBookings.filter((b) => b.status === 'completed').length;
+  const cancelledBookingCount = distinctBookings.filter(
+    (b) =>
+      b.status === 'cancelled' &&
+      b.dispute_status !== 'refunded' &&
+      !['owner', 'admin'].includes(b.cancelled_by || '')
+  ).length;
+
+  let membershipTier = null;
+  if (user.role === 'owner') {
+    const ownerVenueIds = (ownerVenues || []).map((v) => v._id);
+    const completedVenueBookings = ownerVenueIds.length
+      ? await Booking.countDocuments({ venue_id: { $in: ownerVenueIds }, status: 'completed' })
+      : 0;
+    const ratedVenues = (ownerVenues || []).filter((v) => Number(v.ratingCount || 0) > 0);
+    const avgRating = ratedVenues.length
+      ? ratedVenues.reduce((sum, v) => sum + Number(v.rating || 0), 0) / ratedVenues.length
+      : 0;
+    membershipTier = evaluateOwnerMembership({
+      approvedVenuesCount: (ownerVenues || []).length,
+      completedVenueBookings,
+      avgRating,
+    });
+  } else if (user.role === 'admin') {
+    membershipTier = {
+      status: 'system',
+      type: 'admin',
+      code: 'admin',
+      badge: 'Quản trị viên',
+      name: 'Quản trị viên Hệ thống PlayNEX',
+      trustScore: 100,
+      activityPoints: 0,
+      nextThreshold: null,
+      progressPercent: 100,
+      description: 'Tài khoản vận hành và kiểm duyệt toàn hệ thống PlayNEX.',
+    };
+  } else {
+    membershipTier = evaluatePlayerMembership({
+      completedBookings: completedBookingCount,
+      cancelledBookings: cancelledBookingCount,
+      postsCount: postCount,
+      ratingsCount: ratingCount,
+    });
+  }
+
+  return {
+    membershipTier,
+    activityStats: {
+      posts: postCount || 0,
+      bookings: validBookingsCount || 0,
+      completedBookings: completedBookingCount || 0,
+      ratings: ratingCount || 0,
+    },
+  };
 };
 
 const updateUserProfile = async (userId, profileData) => {
@@ -359,6 +442,7 @@ module.exports = {
   registerUser,
   loginUser,
   getUserProfile,
+  getAccountReputationSummary,
   updateUserProfile,
   getPublicStats,
   requestPasswordResetOtp,

@@ -167,6 +167,8 @@ const markAdminNotificationsAsReadByTarget = async (targetIds) => {
         { 'metadata.requestId': { $in: ids } },
         { 'metadata.venueId': { $in: ids } },
         { 'metadata.postId': { $in: ids } },
+        { 'metadata.ratingId': { $in: ids } },
+        { 'metadata.bookingId': { $in: ids } },
       ],
     };
 

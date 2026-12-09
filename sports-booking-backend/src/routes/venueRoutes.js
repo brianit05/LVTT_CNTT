@@ -23,10 +23,19 @@ router.get('/pending', protect, authorize(ROLES.ADMIN), venueController.listPend
 router.get('/mine', protect, authorize(ROLES.OWNER, ROLES.ADMIN), venueController.getMyVenues);
 
 router.get('/:id', venueController.getVenue);
+router.get('/:id/equipment-availability', venueController.getEquipmentAvailability);
 router.get('/:venueId/courts', courtController.listCourtsByVenue);
 
 // ----- Owner (Chỉ Chủ sân sở hữu trực tiếp mới được sửa giá, cấu hình cơ sở và thêm sân con) -----
 router.post('/', protect, authorize(ROLES.OWNER), validate(createVenueValidation), venueController.createVenue);
+
+router.put(
+  '/:id/equipment',
+  protect,
+  authorize(ROLES.OWNER),
+  checkOwnership(Venue),
+  venueController.updateVenueEquipment
+);
 
 router.put(
   '/:id',

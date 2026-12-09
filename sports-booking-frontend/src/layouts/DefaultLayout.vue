@@ -2,6 +2,7 @@
 import { useRoute } from 'vue-router'
 import Navbar from '../components/Navbar.vue'
 import FloatingChatButton from '../components/FloatingChatButton.vue'
+import PlaynexAiChatWidget from '../components/common/PlaynexAiChatWidget.vue'
 
 const route = useRoute()
 </script>
@@ -13,6 +14,7 @@ const route = useRoute()
       <slot />
     </main>
     <FloatingChatButton v-if="route.name !== 'messages'" />
+    <PlaynexAiChatWidget />
     <footer
       v-if="route.name !== 'messages'"
       class="bg-[#071a1d] px-5 py-14 text-white sm:px-8 lg:px-10"
@@ -36,7 +38,7 @@ const route = useRoute()
               <RouterLink to="/" class="block text-white/60 transition duration-300 hover:text-[#c7f36b]">Trang chủ</RouterLink>
               <RouterLink to="/search" class="block text-white/60 transition duration-300 hover:text-[#c7f36b]">Tìm sân</RouterLink>
               <RouterLink to="/community" class="block text-white/60 transition duration-300 hover:text-[#c7f36b]">Cộng đồng</RouterLink>
-              <RouterLink to="/owner-registration" class="block text-white/60 transition duration-300 hover:text-[#c7f36b]">Trở thành đối tác</RouterLink>
+              <RouterLink to="/owner/register" class="block text-white/60 transition duration-300 hover:text-[#c7f36b]">Trở thành đối tác</RouterLink>
             </div>
           </div>
 
@@ -44,15 +46,15 @@ const route = useRoute()
           <div>
             <p class="text-xs font-bold uppercase tracking-[0.2em] text-[#c7f36b]">Liên hệ với chúng tôi</p>
             <div class="mt-5 space-y-3 text-sm">
-              <a href="#" class="flex items-center gap-3 text-white/60 transition duration-300 hover:text-[#c7f36b]">
+              <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 text-white/60 transition duration-300 hover:text-[#c7f36b]">
                 <span class="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-xs font-bold">f</span>
                 Facebook
               </a>
-              <a href="#" class="flex items-center gap-3 text-white/60 transition duration-300 hover:text-[#c7f36b]">
+              <a href="https://zalo.me/0792862523" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 text-white/60 transition duration-300 hover:text-[#c7f36b]">
                 <span class="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-[10px] font-bold">Z</span>
                 Zalo
               </a>
-              <a href="#" class="flex items-center gap-3 text-white/60 transition duration-300 hover:text-[#c7f36b]">
+              <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 text-white/60 transition duration-300 hover:text-[#c7f36b]">
                 <span class="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-[10px] font-bold">IG</span>
                 Instagram
               </a>

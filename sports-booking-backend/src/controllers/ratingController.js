@@ -71,7 +71,7 @@ const createRating = async (req, res, next) => {
       title: 'Đánh giá mới chờ duyệt',
       message: `Người dùng ${req.user.name} vừa đánh giá sân "${venue?.name}" (${score} sao)`,
       targetId: rating._id,
-      targetUrl: `/admin/ratings/pending`,
+      targetUrl: `/admin/reviews/${rating._id}`,
       actorId: userId,
       actorName: req.user.name,
       metadata: {
@@ -208,8 +208,18 @@ const approveRating = async (req, res, next) => {
     if (!rating) return res.status(404).json({ success: false, message: 'Không tìm thấy đánh giá' });
 
     if (isApprove) {
+      const auditService = require('../services/auditService');
       rating.status = 'approved';
       await rating.save();
+      await notificationService.markAdminNotificationsAsReadByTarget([rating._id]);
+      await auditService.recordAuditLog({
+        adminUser: req.user,
+        action: 'APPROVE_RATING',
+        targetType: 'rating',
+        targetId: rating._id,
+        summary: `Phê duyệt đánh giá ${rating.score} sao của khách hàng`,
+        metadata: { score: rating.score, venueId: rating.venue_id },
+      });
 
       // Recompute venue rating and count
       const agg = await Rating.aggregate([
@@ -243,7 +253,7 @@ const approveRating = async (req, res, next) => {
             title: 'Sân vừa nhận đánh giá mới',
             message: `Cơ sở sân "${venue.name}" vừa nhận được đánh giá ${rating.score} sao mới được duyệt.`,
             targetId: rating.venue_id,
-            targetUrl: '/dashboard',
+            targetUrl: '/owner/reviews',
             actorId: rating.user_id,
             actorName: 'Hệ thống',
           });
@@ -256,9 +266,19 @@ const approveRating = async (req, res, next) => {
     }
 
     if (isReject) {
+      const auditService = require('../services/auditService');
       const { reason } = req.body;
       rating.status = 'rejected';
       await rating.save();
+      await notificationService.markAdminNotificationsAsReadByTarget([rating._id]);
+      await auditService.recordAuditLog({
+        adminUser: req.user,
+        action: 'REJECT_RATING',
+        targetType: 'rating',
+        targetId: rating._id,
+        summary: `Từ chối / ẩn đánh giá ${rating.score} sao`,
+        metadata: { score: rating.score, venueId: rating.venue_id, reason: reason || '' },
+      });
 
       // Recompute venue rating and count sau khi ẩn/từ chối
       const agg = await Rating.aggregate([

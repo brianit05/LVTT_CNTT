@@ -12,7 +12,7 @@ const notificationService = require('./notificationService');
 const auditService = require('./auditService');
 const systemSettingService = require('./systemSettingService');
 
-const PLATFORM_COMMISSION_RATE = 0.05;
+const DEFAULT_COMMISSION_RATE = 0.05;
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const getTimeAgo = (date) => {
@@ -28,7 +28,7 @@ const getTimeAgo = (date) => {
   return `${diffWeeks}w ago`;
 };
 
-const buildRevenueSeries = (bookings, rangeName, now = new Date()) => {
+const buildRevenueSeries = (bookings, rangeName, commissionRate = DEFAULT_COMMISSION_RATE, now = new Date()) => {
   const bucketMap = new Map();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -44,7 +44,7 @@ const buildRevenueSeries = (bookings, rangeName, now = new Date()) => {
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       if (bucketMap.has(key)) {
         const current = bucketMap.get(key);
-        current.value += Number(booking.total_price || 0) * PLATFORM_COMMISSION_RATE;
+        current.value += Number(booking.total_price || 0) * commissionRate;
       }
     });
 
@@ -67,7 +67,7 @@ const buildRevenueSeries = (bookings, rangeName, now = new Date()) => {
 
     bookings.forEach((booking) => {
       const date = new Date(booking.createdAt);
-      const value = Number(booking.total_price || 0) * PLATFORM_COMMISSION_RATE;
+      const value = Number(booking.total_price || 0) * commissionRate;
       for (const [key, bucket] of bucketMap.entries()) {
         if (date >= bucket.from && date <= bucket.to) {
           bucket.value += value;
@@ -91,7 +91,7 @@ const buildRevenueSeries = (bookings, rangeName, now = new Date()) => {
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
       if (bucketMap.has(key)) {
         const current = bucketMap.get(key);
-        current.value += Number(booking.total_price || 0) * PLATFORM_COMMISSION_RATE;
+        current.value += Number(booking.total_price || 0) * commissionRate;
       }
     });
 
@@ -109,7 +109,7 @@ const buildRevenueSeries = (bookings, rangeName, now = new Date()) => {
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
     if (bucketMap.has(key)) {
       const current = bucketMap.get(key);
-      current.value += Number(booking.total_price || 0) * PLATFORM_COMMISSION_RATE;
+      current.value += Number(booking.total_price || 0) * commissionRate;
     }
   });
 
@@ -140,6 +140,7 @@ const buildBookingWeekSeries = (bookings, now = new Date()) => {
 };
 
 const getDashboardData = async () => {
+  const { commissionRate = DEFAULT_COMMISSION_RATE } = await systemSettingService.getPlatformSettings();
   const now = new Date();
   const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const twoMonthsAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
@@ -170,9 +171,16 @@ const getDashboardData = async () => {
     OwnerRequest.countDocuments({ status: 'pending' }),
     Booking.countDocuments(),
     Booking.countDocuments({ createdAt: { $gte: monthAgo } }),
-    // Tổng giá trị giao dịch GMV tháng này
+    // Tổng giá trị giao dịch GMV tháng này (không tính đơn khách vãng lai miễn hoa hồng)
     Booking.aggregate([
-      { $match: { createdAt: { $gte: monthAgo }, status: { $in: ['confirmed', 'completed'] } } },
+      {
+        $match: {
+          createdAt: { $gte: monthAgo },
+          is_walk_in: { $ne: true },
+          dispute_status: { $ne: 'refunded' },
+          status: { $in: ['confirmed', 'completed'] },
+        },
+      },
       { $group: { _id: null, total: { $sum: '$total_price' } } },
     ]).then(([result]) => result?.total || 0),
     Booking.countDocuments({ status: 'completed' }),
@@ -186,10 +194,18 @@ const getDashboardData = async () => {
     Venue.find({ status: 'approved' }).select('_id name sports region province').lean(),
     Booking.find({
       createdAt: { $gte: new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000) },
+      is_walk_in: { $ne: true },
+      dispute_status: { $ne: 'refunded' },
       status: { $in: ['confirmed', 'completed'] },
     }).select('createdAt total_price venue_id').populate('venue_id', '_id name region province').lean(),
     Booking.aggregate([
-      { $match: { status: { $in: ['confirmed', 'completed'] } } },
+      {
+        $match: {
+          is_walk_in: { $ne: true },
+          dispute_status: { $ne: 'refunded' },
+          status: { $in: ['confirmed', 'completed'] },
+        },
+      },
       { $group: { _id: '$venue_id', bookings: { $sum: 1 }, revenue: { $sum: '$total_price' } } },
       { $sort: { bookings: -1, revenue: -1 } },
       { $limit: 5 },
@@ -208,7 +224,7 @@ const getDashboardData = async () => {
           name: '$venue.name',
           price_per_hour: '$venue.price_per_hour',
           bookings: 1,
-          revenue: { $multiply: ['$revenue', PLATFORM_COMMISSION_RATE] },
+          revenue: { $multiply: ['$revenue', commissionRate] },
           grossRevenue: '$revenue',
           image: { $ifNull: [{ $arrayElemAt: ['$venue.images', 0] }, ''] },
         },
@@ -216,7 +232,7 @@ const getDashboardData = async () => {
     ]),
   ]);
 
-  const totalPlatformRevenueThisMonth = totalGrossRevenueThisMonth * PLATFORM_COMMISSION_RATE;
+  const totalPlatformRevenueThisMonth = Math.round(totalGrossRevenueThisMonth * commissionRate);
   const completionRate = totalBookings > 0 ? Math.round((totalCompletedBookings / totalBookings) * 100) : 100;
 
   const previousUsers = await User.countDocuments({ createdAt: { $gte: twoMonthsAgo, $lt: monthAgo } });
@@ -286,10 +302,10 @@ const getDashboardData = async () => {
   const pendingRequest = pendingOwnerRequests[0];
 
   const revenueSeries = {
-    '7d': buildRevenueSeries(revenueBookings, '7d', now),
-    '30d': buildRevenueSeries(revenueBookings, '30d', now),
-    '90d': buildRevenueSeries(revenueBookings, '90d', now),
-    '1y': buildRevenueSeries(revenueBookings, '1y', now),
+    '7d': buildRevenueSeries(revenueBookings, '7d', commissionRate, now),
+    '30d': buildRevenueSeries(revenueBookings, '30d', commissionRate, now),
+    '90d': buildRevenueSeries(revenueBookings, '90d', commissionRate, now),
+    '1y': buildRevenueSeries(revenueBookings, '1y', commissionRate, now),
   };
 
   const bookingWeek = buildBookingWeekSeries(revenueBookings, now);
@@ -398,6 +414,7 @@ const getUserDetail = async (id) => {
 };
 
 const getOwners = async () => {
+  const EquipmentRental = require('../models/EquipmentRental');
   const { commissionRate, maxUnsettledCommissionVnd } = await systemSettingService.getPlatformSettings();
   const owners = await User.find({ role: 'owner' }).sort({ createdAt: -1 }).lean();
   if (!owners.length) return [];
@@ -406,15 +423,25 @@ const getOwners = async () => {
   const venues = await Venue.find({ owner_id: { $in: ownerIds } }).select('_id owner_id name status').lean();
 
   const venueIds = venues.map((v) => v._id);
-  const bookings = venueIds.length
-    ? await Booking.find({
-        venue_id: { $in: venueIds },
-        is_walk_in: { $ne: true },
-        status: { $in: ['confirmed', 'completed'] },
-      })
-        .select('venue_id total_price commission_amount commission_paid_to_system status')
-        .lean()
-    : [];
+  const [bookings, standaloneRentals] = venueIds.length
+    ? await Promise.all([
+        Booking.find({
+          venue_id: { $in: venueIds },
+          is_walk_in: { $ne: true },
+          dispute_status: { $ne: 'refunded' },
+          status: { $in: ['confirmed', 'completed'] },
+        })
+          .select('venue_id total_price end_time owner_confirmed_completed commission_amount commission_paid_to_system dispute_status status')
+          .lean(),
+        EquipmentRental.find({
+          venue_id: { $in: venueIds },
+          rental_mode: 'standalone_online',
+          status: { $ne: 'cancelled' },
+        })
+          .select('venue_id rental_fee_total compensation_fee end_time paid commission_amount commission_paid_to_system status')
+          .lean(),
+      ])
+    : [[], []];
 
   const venuesByOwner = new Map();
   const ownerByVenue = new Map();
@@ -425,10 +452,9 @@ const getOwners = async () => {
     venuesByOwner.get(oid).push(v);
   });
 
+  const nowMs = Date.now();
   const ledgerByOwner = new Map();
-  bookings.forEach((b) => {
-    const oid = ownerByVenue.get(String(b.venue_id));
-    if (!oid) return;
+  const ensureAcc = (oid) => {
     if (!ledgerByOwner.has(oid)) {
       ledgerByOwner.set(oid, {
         grossRevenue: 0,
@@ -437,13 +463,44 @@ const getOwners = async () => {
         unsettledBookingsCount: 0,
       });
     }
-    const acc = ledgerByOwner.get(oid);
+    return ledgerByOwner.get(oid);
+  };
+
+  bookings.forEach((b) => {
+    const oid = ownerByVenue.get(String(b.venue_id));
+    if (!oid) return;
+    const acc = ensureAcc(oid);
     const price = Number(b.total_price || 0);
     acc.grossRevenue += price;
     if (b.commission_paid_to_system) {
       acc.settledCommission += Number(b.commission_amount || Math.round(price * commissionRate));
-    } else {
+    } else if (
+      b.dispute_status !== 'reported' &&
+      (b.status === 'completed' ||
+        b.owner_confirmed_completed ||
+        (b.status === 'confirmed' && new Date(b.end_time).getTime() <= nowMs))
+    ) {
       acc.unsettledCommission += Math.round(price * commissionRate);
+      acc.unsettledBookingsCount += 1;
+    }
+  });
+
+  standaloneRentals.forEach((r) => {
+    const oid = ownerByVenue.get(String(r.venue_id));
+    if (!oid) return;
+    const isRecognized = ['handed_over', 'returned', 'damaged'].includes(r.status) || Boolean(r.paid);
+    if (!isRecognized) return;
+    const acc = ensureAcc(oid);
+    const rentalBase = Number(r.rental_fee_total || 0);
+    acc.grossRevenue += rentalBase + Number(r.compensation_fee || 0);
+    const comm = Number(r.commission_amount || Math.round(rentalBase * commissionRate));
+    if (r.commission_paid_to_system) {
+      acc.settledCommission += comm;
+    } else if (
+      ['handed_over', 'returned', 'damaged'].includes(r.status) ||
+      (r.status === 'reserved' && r.paid && new Date(r.end_time).getTime() <= nowMs)
+    ) {
+      acc.unsettledCommission += comm;
       acc.unsettledBookingsCount += 1;
     }
   });
@@ -489,7 +546,7 @@ const handleOwnerDebtAction = async (ownerId, action, reason = '', adminUser = n
         reason ||
         'Khoản phí hoa hồng sàn chưa quyết toán của bạn đã đến kỳ đối soát. Vui lòng truy cập Bảng quản lý sân để nộp qua VNPay nhằm tránh gián đoạn hiển thị cơ sở.',
       targetId: owner._id,
-      targetUrl: '/dashboard',
+      targetUrl: '/owner/finance',
       actorId: adminUser?._id || null,
       actorName: 'Ban quản trị PlayNEX',
       metadata: { action: 'remind' },
@@ -520,7 +577,7 @@ const handleOwnerDebtAction = async (ownerId, action, reason = '', adminUser = n
       title: 'Tạm khóa cơ sở sân do quá hạn công nợ hoa hồng',
       message: `Các cơ sở sân của bạn đã bị tạm khóa hiển thị công khai. Lý do: ${lockReason}. Vui lòng hoàn tất quyết toán hoa hồng tại Bảng quản lý sân để mở lại.`,
       targetId: owner._id,
-      targetUrl: '/dashboard',
+      targetUrl: '/owner/finance',
       actorId: adminUser?._id || null,
       actorName: 'Ban quản trị PlayNEX',
       metadata: { action: 'lock_venues', lockedCount: result.modifiedCount, reason: lockReason },
@@ -621,11 +678,39 @@ const updateBookingStatus = async (id, status, cancel_reason = '', reviewerUser 
   const booking = await Booking.findById(id);
   if (!booking) return null;
 
-  booking.status = status;
-  if (cancel_reason) {
-    booking.cancel_reason = cancel_reason;
+  const now = new Date();
+  const cleanReason = String(cancel_reason || '').trim();
+  const updateFields = { status };
+  if (status === 'cancelled') {
+    updateFields.cancelled_by = 'admin';
+    updateFields.cancelled_at = now;
+    if (cleanReason) {
+      updateFields.cancel_reason = cleanReason;
+    }
+    if (booking.deposit_paid && (!booking.dispute_status || booking.dispute_status === 'none')) {
+      updateFields.dispute_status = 'refunded';
+      updateFields.refunded_at = now;
+      updateFields.dispute_resolved_note = cleanReason || 'Ban quản trị hủy đơn và hoàn tiền cọc cho khách hàng.';
+    }
+  } else if (cleanReason) {
+    updateFields.cancel_reason = cleanReason;
   }
-  await booking.save();
+
+  if (booking.group_id) {
+    await Booking.updateMany({ group_id: booking.group_id }, { $set: updateFields });
+    Object.assign(booking, updateFields);
+  } else {
+    Object.assign(booking, updateFields);
+    await booking.save();
+  }
+
+  if (status === 'cancelled') {
+    const { syncBookingCancellationSideEffects } = require('./bookingService');
+    await syncBookingCancellationSideEffects(
+      [booking._id, booking.group_id].filter(Boolean),
+      cleanReason || 'Quản trị viên hủy đơn đặt sân'
+    );
+  }
 
   await auditService.recordAuditLog({
     adminUser: reviewerUser,
@@ -700,6 +785,8 @@ const resolveBookingDispute = async (id, resolution, note = '', adminUser = null
         dispute_resolved_note: cleanNote || 'Ban quản trị xác nhận sự cố từ phía sân và hoàn tiền cọc cho khách hàng.',
         refunded_at: now,
         status: 'cancelled',
+        cancelled_by: booking.cancelled_by || 'admin',
+        cancelled_at: booking.cancelled_at || now,
         cancel_reason: `Giải quyết khiếu nại — Hoàn cọc: ${cleanNote || 'Theo quyết định của Ban quản trị PlayNEX'}`,
       }
     : {
@@ -714,6 +801,14 @@ const resolveBookingDispute = async (id, resolution, note = '', adminUser = null
     await booking.save();
   }
   Object.assign(booking, updateFields);
+
+  if (isRefund) {
+    const { syncBookingCancellationSideEffects } = require('./bookingService');
+    await syncBookingCancellationSideEffects(
+      [booking._id, booking.group_id].filter(Boolean),
+      updateFields.cancel_reason
+    );
+  }
 
   try {
     await notificationService.createNotification({
@@ -733,6 +828,26 @@ const resolveBookingDispute = async (id, resolution, note = '', adminUser = null
         note: booking.dispute_resolved_note,
       },
     });
+
+    if (booking.venue_id?.owner_id) {
+      await notificationService.createNotification({
+        user_id: booking.venue_id.owner_id,
+        type: 'DISPUTE_RESOLVED',
+        title: `Kết luận phân xử khiếu nại đơn #${String(booking._id).slice(-6).toUpperCase()}`,
+        message: isRefund
+          ? `Ban quản trị đã duyệt hoàn tiền cọc cho khách hàng đối với đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${booking.venue_id.name}". Kết luận: ${booking.dispute_resolved_note}`
+          : `Ban quản trị đã từ chối yêu cầu khiếu nại hoàn cọc đối với đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${booking.venue_id.name}". Kết luận: ${booking.dispute_resolved_note}`,
+        targetId: booking._id,
+        targetUrl: '/owner/dashboard',
+        actorId: adminUser?._id || null,
+        actorName: 'Ban quản trị PlayNEX',
+        metadata: {
+          bookingId: booking._id,
+          resolution,
+          note: booking.dispute_resolved_note,
+        },
+      });
+    }
   } catch (err) {
     console.error('Lỗi gửi thông báo giải quyết khiếu nại:', err.message);
   }
@@ -807,6 +922,11 @@ const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
   venue.status = status;
   await venue.save();
 
+  if (status === 'approved') {
+    const { ensureCourts } = require('./venueService');
+    await ensureCourts(venue);
+  }
+
   await auditService.recordAuditLog({
     adminUser: reviewerUser,
     action: `VENUE_${String(status).toUpperCase()}`,
@@ -826,7 +946,9 @@ const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
       relatedRequest.status = status === 'approved' ? 'approved' : 'rejected';
       relatedRequest.reviewed_by = reviewerUser?._id;
       relatedRequest.reviewed_at = new Date();
-      if (reason) relatedRequest.note = reason;
+      if (reason) {
+        relatedRequest.description = `${relatedRequest.description || ''}\nAdmin: ${reason}`.trim();
+      }
       await relatedRequest.save();
       await notificationService.markAdminNotificationsAsReadByTarget([venue._id, relatedRequest._id]);
     } else {
@@ -860,7 +982,7 @@ const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
       title: notifTitle,
       message: notifMessage,
       targetId: venue._id,
-      targetUrl: '/dashboard',
+      targetUrl: '/owner/venues',
       actorId: reviewerUser?._id,
       actorName: 'Admin',
       metadata: {
@@ -899,7 +1021,7 @@ const updateSystemSettings = async (updates, adminUser) => {
     action: 'UPDATE_SYSTEM_SETTINGS',
     targetType: 'system_setting',
     targetId: 'platform_config',
-    summary: `Cập nhật tham số vận hành sàn (Hoa hồng: ${Math.round(settings.commissionRate * 100)}%, Giữ chỗ VNPay: ${settings.vnpayHoldMinutes} phút)`,
+    summary: `Cập nhật tham số vận hành sàn (Hoa hồng: ${Math.round(settings.commissionRate * 100)}%, Giữ chỗ VNPay: ${settings.vnpayHoldMinutes}p, Chốt hủy: ${settings.cancellationCutoffHours}h)`,
     metadata: updates,
   });
   return settings;
@@ -945,7 +1067,7 @@ const deleteCommentAdmin = async (commentId, reason = '', reviewerUser = null) =
   }
 
   await comment.deleteOne();
-  await Post.findByIdAndUpdate(comment.post_id, { $inc: { commentCount: -1 } });
+  await Post.updateOne({ _id: comment.post_id, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } });
 
   await auditService.recordAuditLog({
     adminUser: reviewerUser,
@@ -964,7 +1086,7 @@ const deleteCommentAdmin = async (commentId, reason = '', reviewerUser = null) =
         title: 'Bình luận của bạn đã bị gỡ',
         message: `Bình luận "${comment.content.length > 40 ? comment.content.substring(0, 40) + '...' : comment.content}" đã bị Admin xóa do vi phạm tiêu chuẩn cộng đồng.${reason ? ` Lý do: ${reason}` : ''}`,
         targetId: comment.post_id,
-        targetUrl: '/social',
+        targetUrl: '/community',
         actorId: reviewerUser?._id,
         actorName: 'Admin',
         metadata: {

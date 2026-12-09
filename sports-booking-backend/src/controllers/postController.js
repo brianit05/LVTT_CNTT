@@ -84,10 +84,11 @@ const reportPost = async (req, res, next) => {
 // @access  Public (với optional token để lấy myJoinStatus)
 const listPosts = async (req, res, next) => {
   try {
-    const { sport_type, status, keyword, region, province, page, limit } = req.query;
+    const { sport_type, status, level, keyword, region, province, page, limit } = req.query;
     const result = await postService.listPosts({
       sport_type,
       status,
+      level,
       keyword,
       region,
       province,
@@ -102,10 +103,10 @@ const listPosts = async (req, res, next) => {
 };
 
 // @route   GET /api/posts/:id
-// @access  Public
+// @access  Public (optionalProtect để lấy trạng thái tham gia)
 const getPost = async (req, res, next) => {
   try {
-    const post = await postService.getPostById(req.params.id);
+    const post = await postService.getEnrichedPostById(req.params.id, req.user || null);
     res.status(200).json({ success: true, data: { post } });
   } catch (err) {
     next(err);
@@ -118,7 +119,34 @@ const updatePost = async (req, res, next) => {
   try {
     const post = await postService.getPostById(req.params.id);
     const updated = await postService.updatePost(post, req.user._id, req.body);
-    res.status(200).json({ success: true, message: 'Cập nhật bài đăng thành công', data: { post: updated } });
+
+    if (updated._movedToPending) {
+      await notificationService.createNotification({
+        type: 'NEW_POST',
+        title: 'Bài đăng cập nhật cần kiểm duyệt lại',
+        message: `Người dùng ${req.user.name} vừa chỉnh sửa nội dung bài đăng cần kiểm duyệt: "${updated.title}"`,
+        targetId: updated._id,
+        targetUrl: `/admin/posts/${updated._id}`,
+        actorId: req.user._id,
+        actorName: req.user.name,
+        metadata: {
+          postId: updated._id,
+          postTitle: updated.title,
+          userId: req.user._id,
+          sport_type: updated.sport_type,
+        },
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      autoApproved: updated.publishStatus === 'approved',
+      message:
+        updated.publishStatus === 'approved'
+          ? 'Cập nhật bài đăng thành công!'
+          : 'Bài đăng đã cập nhật và chuyển sang chờ Quản trị viên kiểm duyệt lại.',
+      data: { post: updated },
+    });
   } catch (err) {
     next(err);
   }
@@ -144,6 +172,31 @@ const addComment = async (req, res, next) => {
 
   try {
     const comment = await commentService.addComment(req.params.id, req.user._id, req.body.content);
+
+    // Gửi thông báo realtime cho Chủ bài đăng nếu người bình luận không phải là chính chủ
+    if (comment._postOwnerId && String(comment._postOwnerId) !== String(req.user._id)) {
+      try {
+        const preview = String(req.body.content || '').trim().slice(0, 80);
+        await notificationService.createNotification({
+          user_id: comment._postOwnerId,
+          type: 'POST_COMMENT',
+          title: 'Bình luận mới trên bài tuyển đồng đội',
+          message: `${req.user.name} đã bình luận trong bài "${comment._postTitle || ''}": "${preview}${req.body.content.length > 80 ? '...' : ''}"`,
+          targetId: req.params.id,
+          targetUrl: `/community?post=${req.params.id}`,
+          actorId: req.user._id,
+          actorName: req.user.name,
+          metadata: {
+            postId: req.params.id,
+            postTitle: comment._postTitle || '',
+            commentId: comment._id,
+          },
+        });
+      } catch (notifErr) {
+        console.error('[Comment] Lỗi gửi thông báo bình luận:', notifErr.message);
+      }
+    }
+
     res.status(201).json({ success: true, message: 'Đã thêm bình luận', data: { comment } });
   } catch (err) {
     next(err);

@@ -1,20 +1,9 @@
 <script setup>
-import { onMounted, onBeforeUnmount } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
 
 const auth = useAuthStore()
 const chatStore = useChatStore()
-
-onMounted(() => {
-  if (auth.isAuthenticated) {
-    chatStore.startPolling(3500)
-  }
-})
-
-onBeforeUnmount(() => {
-  chatStore.stopPolling()
-})
 </script>
 
 <template>

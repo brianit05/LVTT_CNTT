@@ -182,11 +182,43 @@ const reviewVenue = async (req, res, next) => {
   }
 };
 
+// @route   GET /api/venues/:id/equipment-availability
+// @access  Public
+const getEquipmentAvailability = async (req, res, next) => {
+  try {
+    const { start_time, end_time } = req.query;
+    const equipment = await venueService.getVenueEquipmentAvailability(req.params.id, start_time, end_time);
+    res.status(200).json({ success: true, data: { equipment, items: equipment } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @route   PUT /api/venues/:id/equipment
+// @access  Private (owner của venue đó)
+const updateVenueEquipment = async (req, res, next) => {
+  try {
+    const equipment = await venueService.updateVenueEquipmentCatalog(
+      req.venue,
+      req.body.equipment_catalog || req.body.equipment || []
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Đã cập nhật danh mục kho dụng cụ cho thuê tại sân!',
+      data: { venue: req.venue, equipment },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   createVenue,
   searchVenues,
   getVenue,
   updateVenue,
+  getEquipmentAvailability,
+  updateVenueEquipment,
   deleteVenue,
   listPendingVenues,
   getMyVenues,

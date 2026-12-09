@@ -1,9 +1,19 @@
 ﻿require('dotenv').config();
 
 module.exports = {
-  vnp_TmnCode: process.env.VNP_TMN_CODE || 'CGXZPL01',
-  vnp_HashSecret: process.env.VNP_HASH_SECRET || 'XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN',
-  vnp_Url: process.env.VNP_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
-  vnp_Api: process.env.VNP_API || 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',
-  vnp_ReturnUrl: process.env.VNP_RETURN_URL || 'http://localhost:5173/payment/vnpay-return',
+  get vnp_TmnCode() {
+    return (process.env.VNP_TMN_CODE || 'GTEPNDZE').trim();
+  },
+  get vnp_HashSecret() {
+    return (process.env.VNP_HASH_SECRET || '').trim();
+  },
+  get vnp_Url() {
+    return (process.env.VNP_URL || 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html').trim();
+  },
+  get vnp_Api() {
+    return (process.env.VNP_API || 'https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction').trim();
+  },
+  get vnp_ReturnUrl() {
+    return (process.env.VNP_RETURN_URL || 'http://localhost:5173/payment/vnpay-return').trim();
+  },
 };

@@ -2,23 +2,20 @@
    PLAYNEX ADMIN - OBSIDIAN AUTHORITY EXECUTIVE DARK THEME
    ========================================================= */
 
-body {
-  margin: 0;
-  background: #0a0d0f;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: #eef4f2;
-}
-
-* {
-  box-sizing: border-box;
-}
-
 .admin-dashboard-shell {
   display: flex;
   min-height: 100vh;
   width: 100%;
   background: #0a0d0f;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: #eef4f2;
+  box-sizing: border-box;
+}
+
+.admin-dashboard-shell *,
+.admin-dashboard-shell *::before,
+.admin-dashboard-shell *::after {
+  box-sizing: border-box;
 }
 
 /* =========================================================

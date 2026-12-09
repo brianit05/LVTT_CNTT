@@ -8,7 +8,8 @@ defineProps({
   reason: { type: String, default: '' },
   placeholder: { type: String, default: 'Nhập lý do cụ thể gửi thông báo đến người dùng (bắt buộc)...' },
   loading: { type: Boolean, default: false },
-  confirmText: { type: String, default: 'Xác nhận từ chối' },
+  confirmText: { type: String, default: 'Xác nhận thực hiện' },
+  reasonLabel: { type: String, default: 'Lý do xử lý / Ghi chú gửi thông báo' },
 })
 
 defineEmits(['close', 'update:reason', 'confirm'])
@@ -43,7 +44,7 @@ defineEmits(['close', 'update:reason', 'confirm'])
 
         <div>
           <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
-            Lý do từ chối / Lý do khóa <span class="text-rose-600">*</span>:
+            {{ reasonLabel }} <span class="text-rose-600">*</span>:
           </label>
           <textarea
             :value="reason"

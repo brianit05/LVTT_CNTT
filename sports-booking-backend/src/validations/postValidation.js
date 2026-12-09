@@ -12,6 +12,8 @@ const createPostValidation = [
   body('end_time').isISO8601().withMessage('Thời gian kết thúc không hợp lệ'),
   body('level').optional().isIn(['beginner', 'intermediate', 'advanced', 'any']),
   body('venue_id').optional({ values: 'falsy' }).isMongoId().withMessage('venue_id không hợp lệ'),
+  body('booking_id').optional({ values: 'falsy' }).isMongoId().withMessage('booking_id không hợp lệ'),
+  body('estimated_share_per_person').optional({ values: 'falsy' }).isFloat({ min: 0 }),
   body('location_text').optional().trim().isLength({ max: 200 }),
   body('expected_players').isInt({ min: 1 }).withMessage('Số lượng người chơi cần tuyển phải >= 1'),
 ];
@@ -26,6 +28,7 @@ const updatePostValidation = [
   body('end_time').optional().isISO8601(),
   body('level').optional().isIn(['beginner', 'intermediate', 'advanced', 'any']),
   body('venue_id').optional({ values: 'falsy' }).isMongoId(),
+  body('estimated_share_per_person').optional({ values: 'falsy' }).isFloat({ min: 0 }),
   body('location_text').optional().trim().isLength({ max: 200 }),
   body('expected_players').optional().isInt({ min: 1 }),
   body('status').optional().isIn(['open', 'closed']),

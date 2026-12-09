@@ -43,12 +43,12 @@ const getUser = async (req, res, next) => {
       });
     }
 
-    // 2. Thống kê bài đăng, số lần đặt sân, số đánh giá & lịch sử uy tín
-    const [postCount, bookingCount, completedBookingCount, cancelledBookingCount, ratingCount, venues] = await Promise.all([
+    // 2. Thống kê bài đăng, số lần đặt sân (loại trừ đơn POS vãng lai & gom theo lần giao dịch group_id), số đánh giá & lịch sử uy tín
+    const [postCount, userBookingsRaw, ratingCount, venues] = await Promise.all([
       Post.countDocuments({ user_id: user._id }),
-      Booking.countDocuments({ user_id: user._id, status: { $ne: 'cancelled' } }),
-      Booking.countDocuments({ user_id: user._id, status: 'completed' }),
-      Booking.countDocuments({ user_id: user._id, status: 'cancelled' }),
+      Booking.find({ user_id: user._id, is_walk_in: { $ne: true } })
+        .select('_id group_id status dispute_status cancelled_by')
+        .lean(),
       Rating.countDocuments({ user_id: user._id, status: 'approved' }),
       user.role === 'owner'
         ? Venue.find({ owner_id: user._id, status: 'approved' })
@@ -56,6 +56,23 @@ const getUser = async (req, res, next) => {
             .lean()
         : Promise.resolve([]),
     ]);
+
+    const seenBookingGroups = new Map();
+    for (const b of userBookingsRaw || []) {
+      const key = b.group_id ? String(b.group_id) : String(b._id);
+      if (!seenBookingGroups.has(key)) {
+        seenBookingGroups.set(key, b);
+      }
+    }
+    const distinctBookings = Array.from(seenBookingGroups.values());
+    const bookingCount = distinctBookings.filter((b) => b.status !== 'cancelled').length;
+    const completedBookingCount = distinctBookings.filter((b) => b.status === 'completed').length;
+    const cancelledBookingCount = distinctBookings.filter(
+      (b) =>
+        b.status === 'cancelled' &&
+        b.dispute_status !== 'refunded' &&
+        !['owner', 'admin'].includes(b.cancelled_by || '')
+    ).length;
 
     // 3. Quan hệ bạn bè (nếu người xem đang đăng nhập)
     let friendship = null;
@@ -101,7 +118,7 @@ const getUser = async (req, res, next) => {
           _id: user._id,
           name: user.name,
           avatar: user.avatar,
-          role: user.role || 'user',
+          role: user.role || 'player',
           createdAt: user.createdAt,
         },
         isPrivate: false,

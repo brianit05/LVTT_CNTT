@@ -15,9 +15,12 @@ const ratingRoutes = require('./routes/ratingRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const recommendationRoutes = require('./routes/recommendationRoutes');
+const aiRoutes = require('./routes/aiRoutes');
+const equipmentRentalRoutes = require('./routes/equipmentRentalRoutes');
 const { notFound, errorHandler } = require('./middlewares/errorMiddleware');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Middleware cơ bản
 app.use(
@@ -49,6 +52,8 @@ app.use('/api/ratings', ratingRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/recommendations', recommendationRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/equipment-rentals', equipmentRentalRoutes);
 
 // 404 + Error handler (luôn đặt cuối cùng)
 app.use(notFound);

@@ -29,10 +29,10 @@ const startServer = async () => {
   // Khởi tạo các Socket Event Handlers module hóa
   initSockets(io);
 
-  // Tiến trình nền định kỳ mỗi 60 giây tự động giải phóng sân giữ chỗ VNPay quá hạn 15 phút
-  await expireStaleUnpaidBookings(15).catch(() => {});
+  // Tiến trình nền định kỳ mỗi 60 giây tự động giải phóng sân giữ chỗ VNPay quá hạn theo cấu hình SystemSetting
+  await expireStaleUnpaidBookings().catch(() => {});
   const holdCleanupTimer = setInterval(() => {
-    expireStaleUnpaidBookings(15).catch((err) => {
+    expireStaleUnpaidBookings().catch((err) => {
       console.error('[HoldCleanup] Lỗi quét đơn quá hạn cọc:', err.message);
     });
   }, 60 * 1000);

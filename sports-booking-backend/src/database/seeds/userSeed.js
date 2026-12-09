@@ -1,4 +1,5 @@
 ﻿const User = require('../../models/User');
+const Profile = require('../../models/Profile');
 
 const seedUsers = async () => {
   const users = [
@@ -53,6 +54,22 @@ const seedUsers = async () => {
     } else {
       console.log(`[Seed] User đã tồn tại: ${item.email}`);
     }
+
+    await Profile.findOneAndUpdate(
+      { user_id: existing._id },
+      {
+        $setOnInsert: {
+          user_id: existing._id,
+          full_name: item.name,
+          phone: item.phone,
+          role: item.role,
+          address: 'Hồ Chí Minh',
+          interests: item.role === 'player' ? ['Bóng đá', 'Cầu lông', 'Pickleball'] : [],
+        },
+      },
+      { upsert: true, new: true }
+    );
+
     createdUsers.push(existing);
   }
 

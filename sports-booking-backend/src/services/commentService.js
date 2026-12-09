@@ -15,7 +15,10 @@ const addComment = async (postId, userId, content) => {
   post.commentCount += 1;
   await post.save();
 
-  return comment.populate('user_id', 'name avatar');
+  await comment.populate('user_id', 'name avatar');
+  comment._postOwnerId = post.user_id;
+  comment._postTitle = post.title;
+  return comment;
 };
 
 const listCommentsByPost = async (postId) => {
@@ -38,7 +41,7 @@ const deleteComment = async (commentId, userId, isAdmin) => {
 
   await comment.deleteOne();
 
-  await Post.findByIdAndUpdate(comment.post_id, { $inc: { commentCount: -1 } });
+  await Post.updateOne({ _id: comment.post_id, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } });
 
   return comment;
 };

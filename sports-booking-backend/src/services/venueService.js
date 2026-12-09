@@ -82,16 +82,35 @@ const createVenue = async (ownerOrId, data) => {
   return venue;
 };
 
+const inferCourtSportType = (sportsArr) => {
+  const first = String(Array.isArray(sportsArr) ? sportsArr[0] || '' : sportsArr || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+  if (first.includes('bong da') || first.includes('football') || first.includes('futsal')) return 'football';
+  if (first.includes('cau long') || first.includes('badminton')) return 'badminton';
+  if (first.includes('pickleball')) return 'pickleball';
+  if (first.includes('tennis') || first.includes('quan vot')) return 'tennis';
+  if (first.includes('bong ro') || first.includes('basketball')) return 'basketball';
+  if (first.includes('bong chuyen') || first.includes('volleyball')) return 'volleyball';
+  return 'other';
+};
+
 const ensureCourts = async (venue) => {
+  if (!venue || !venue._id) return;
   const existingCount = await Court.countDocuments({ venue_id: venue._id });
   const targetCount = Number(venue.court_count || 1);
   if (existingCount >= targetCount) return;
-  await Court.insertMany(Array.from({ length: targetCount - existingCount }, (_, index) => ({
-    venue_id: venue._id,
-    name: `Sân số ${existingCount + index + 1}`,
-    sport_type: 'other',
-    defaultPricePerHour: Number(venue.price_per_hour || 0),
-  })));
+  const inferredSport = inferCourtSportType(venue.sports);
+  await Court.insertMany(
+    Array.from({ length: targetCount - existingCount }, (_, index) => ({
+      venue_id: venue._id,
+      name: `Sân số ${existingCount + index + 1}`,
+      sport_type: inferredSport,
+      defaultPricePerHour: Number(venue.price_per_hour || 0),
+    }))
+  );
 };
 
 
@@ -295,12 +314,14 @@ const updateVenue = async (venue, updates) => {
 };
 
 const deleteVenue = async (venue) => {
-  const hasAnyBooking = await Booking.exists({
-    venue_id: venue._id,
-  });
-  if (hasAnyBooking) {
+  const EquipmentRental = require('../models/EquipmentRental');
+  const [hasAnyBooking, hasAnyRental] = await Promise.all([
+    Booking.exists({ venue_id: venue._id }),
+    EquipmentRental.exists({ venue_id: venue._id }),
+  ]);
+  if (hasAnyBooking || hasAnyRental) {
     const error = new Error(
-      'Không thể xóa cứng cơ sở sân đã có đơn đặt lịch hoặc lịch sử kế toán. Vui lòng chuyển cơ sở sang chế độ "Tạm ngưng hoạt động" để bảo toàn dữ liệu đối soát.'
+      'Không thể xóa cứng cơ sở sân đã có đơn đặt lịch, phiếu cho thuê dụng cụ hoặc lịch sử kế toán. Vui lòng chuyển cơ sở sang chế độ "Tạm ngưng hoạt động" để bảo toàn dữ liệu đối soát.'
     );
     error.statusCode = HTTP_STATUS.CONFLICT;
     throw error;
@@ -326,7 +347,85 @@ const reviewVenue = async (venueId, status) => {
   const venue = await getVenueById(venueId);
   venue.status = status;
   await venue.save();
+  if (status === 'approved') {
+    await ensureCourts(venue);
+  }
   return venue;
+};
+
+/**
+ * Chủ sân cập nhật danh mục dụng cụ cho thuê tại sân (tự chủ thương mại, không cần hậu kiểm pháp lý)
+ */
+const updateVenueEquipmentCatalog = async (venue, equipmentList = []) => {
+  if (!Array.isArray(equipmentList)) {
+    const err = new Error('Danh sách dụng cụ cho thuê phải là mảng');
+    err.statusCode = HTTP_STATUS.BAD_REQUEST;
+    throw err;
+  }
+
+  const validCategories = ['racket', 'ball', 'shoes', 'apparel', 'accessory', 'other'];
+  const validItemTypes = ['returnable', 'consumable'];
+  const validPricingTypes = ['per_session', 'per_hour'];
+
+  const sanitized = equipmentList
+    .filter((item) => item && String(item.name || '').trim())
+    .map((item) => {
+      const totalQty = Math.max(0, Math.round(Number(item.total_quantity) || 0));
+      const maintQty = Math.min(totalQty, Math.max(0, Math.round(Number(item.maintenance_quantity) || 0)));
+      const rawSizes = Array.isArray(item.sizes)
+        ? item.sizes
+        : typeof item.sizes === 'string'
+          ? item.sizes.split(',')
+          : [];
+      const cleanSizes = [...new Set(rawSizes.map((s) => String(s || '').trim()).filter(Boolean))].slice(0, 20);
+
+      const entry = {
+        code: String(item.code || '').trim().toUpperCase(),
+        name: String(item.name).trim(),
+        brand: String(item.brand || '').trim(),
+        category: validCategories.includes(item.category) ? item.category : 'other',
+        item_type: validItemTypes.includes(item.item_type) ? item.item_type : 'returnable',
+        pricing_type: validPricingTypes.includes(item.pricing_type) ? item.pricing_type : 'per_session',
+        unit: String(item.unit || 'cái').trim() || 'cái',
+        sizes: cleanSizes,
+        image_url: String(item.image_url || '').trim(),
+        price_per_unit: Math.max(0, Math.round(Number(item.price_per_unit) || 0)),
+        security_deposit: Math.max(0, Math.round(Number(item.security_deposit) || 0)),
+        replacement_fee: Math.max(0, Math.round(Number(item.replacement_fee) || 0)),
+        total_quantity: totalQty,
+        maintenance_quantity: maintQty,
+        is_active: item.is_active !== false,
+        note: String(item.note || '').trim(),
+      };
+      if (item._id && mongoose.Types.ObjectId.isValid(item._id)) {
+        entry._id = item._id;
+      }
+      return entry;
+    });
+
+  venue.equipment_catalog = sanitized;
+  await venue.save();
+  return venue.equipment_catalog;
+};
+
+/**
+ * Tính tồn kho dụng cụ còn trống thực tế theo khung giờ [start_time, end_time]
+ * Hợp nhất cả kho bảo trì, phiếu thuê độc lập/POS (EquipmentRental) và đơn kèm đặt sân (Booking).
+ */
+const getVenueEquipmentAvailability = async (venueIdOrSlug, startTimeStr, endTimeStr) => {
+  const equipmentRentalService = require('./equipmentRentalService');
+  const venue = await getVenueById(venueIdOrSlug);
+  let start = null;
+  let end = null;
+  if (startTimeStr && endTimeStr) {
+    const s = new Date(startTimeStr);
+    const e = new Date(endTimeStr);
+    if (!Number.isNaN(s.getTime()) && !Number.isNaN(e.getTime()) && e > s) {
+      start = s;
+      end = e;
+    }
+  }
+  return equipmentRentalService.computeVenueEquipmentAvailability(venue, start, end);
 };
 
 /**
@@ -338,10 +437,13 @@ const listPendingVenues = async () => {
 
 module.exports = {
   createVenue,
+  ensureCourts,
   searchVenues,
   getVenueById,
   getVenuesByOwner,
   updateVenue,
+  updateVenueEquipmentCatalog,
+  getVenueEquipmentAvailability,
   deleteVenue,
   reviewVenue,
   listPendingVenues,

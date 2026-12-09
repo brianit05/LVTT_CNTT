@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   filteredVenues: {
@@ -32,6 +32,13 @@ const emit = defineEmits(['openDetail', 'changeVenueStatus', 'openRejectModal'])
 
 const pageSize = 10
 const currentPage = ref(1)
+
+watch(
+  () => props.filteredVenues.length,
+  () => {
+    currentPage.value = 1
+  }
+)
 
 const totalPages = computed(() => Math.max(1, Math.ceil(props.filteredVenues.length / pageSize)))
 const paginatedList = computed(() => {

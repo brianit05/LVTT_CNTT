@@ -7,6 +7,7 @@ const {
   createBookingValidation,
   walkInBookingValidation,
   disputeBookingValidation,
+  ownerDisputeResponseValidation,
   cancelBookingValidation,
   updateBookingStatusValidation,
   settleCommissionValidation,
@@ -34,7 +35,19 @@ router.post(
   bookingController.verifyTicketCheckIn
 );
 router.get('/:id/ticket', protect, bookingController.getBookingTicket);
+router.get('/:id/matchmaking-prefill', protect, bookingController.getMatchmakingPrefill);
+router.get('/:id/split-bill', protect, bookingController.getSplitBill);
+router.put('/:id/split-bill', protect, bookingController.saveSplitBill);
+router.patch('/:id/split-bill/participants/:participantId', protect, bookingController.updateSplitBillParticipant);
+router.post('/:id/split-bill/remind', protect, bookingController.remindSplitBill);
 router.post('/:id/dispute', protect, validate(disputeBookingValidation), bookingController.reportDispute);
+router.patch(
+  '/:id/dispute-response',
+  protect,
+  authorize(ROLES.OWNER),
+  validate(ownerDisputeResponseValidation),
+  bookingController.respondDisputeByOwner
+);
 router.patch('/:id/cancel', protect, validate(cancelBookingValidation), bookingController.cancelBooking);
 router.get('/owner/revenue-report', protect, authorize(ROLES.OWNER), bookingController.getOwnerRevenueReport);
 router.post('/settle-commission', protect, authorize(ROLES.OWNER), validate(settleCommissionValidation), bookingController.settleCommission);

@@ -56,8 +56,19 @@ const login = async (req, res, next) => {
 // @access  Private (cần token)
 const getMe = async (req, res, next) => {
   try {
-    const profile = await authService.getUserProfile(req.user._id);
-    res.status(200).json({ success: true, data: { user: req.user, profile } });
+    const [profile, reputation] = await Promise.all([
+      authService.getUserProfile(req.user._id),
+      authService.getAccountReputationSummary(req.user),
+    ]);
+    res.status(200).json({
+      success: true,
+      data: {
+        user: req.user,
+        profile,
+        membershipTier: reputation.membershipTier,
+        activityStats: reputation.activityStats,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -68,11 +79,17 @@ const getMe = async (req, res, next) => {
 const updateProfile = async (req, res, next) => {
   try {
     const result = await authService.updateUserProfile(req.user._id, req.body);
+    const reputation = await authService.getAccountReputationSummary(result.user);
 
     res.status(200).json({
       success: true,
       message: 'Cập nhật hồ sơ thành công',
-      data: { user: result.user, profile: result.profile },
+      data: {
+        user: result.user,
+        profile: result.profile,
+        membershipTier: reputation.membershipTier,
+        activityStats: reputation.activityStats,
+      },
     });
   } catch (err) {
     next(err);

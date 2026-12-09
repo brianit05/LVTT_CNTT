@@ -1,4 +1,4 @@
-﻿{
+{
   "info": {
     "_postman_id": "playnex-api-2026-complete",
     "name": "PlayNEX RESTful API Collection (Graduation Thesis)",
@@ -459,7 +459,7 @@
               { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"status\": \"approved\",\n  \"note\": \"Hồ sơ hợp lệ\"\n}" },
-            "url": "{{base_url}}/api/admin/requests/REQUEST_ID"
+            "url": "{{base_url}}/api/admin/requests/REQUEST_ID/review"
           }
         },
         {
@@ -475,7 +475,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
-            "url": "{{base_url}}/api/admin/posts/pending"
+            "url": "{{base_url}}/api/admin/posts?publishStatus=pending"
           }
         }
       ]
@@ -527,6 +527,314 @@
           "request": {
             "method": "GET",
             "url": "{{base_url}}/api/venues?lat=10.7769&lng=106.7009&maxDistanceKm=15&sortByDistance=true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Marketplace Governance, Walk-in POS, Disputes, Settings & Audit Logs",
+      "item": [
+        {
+          "name": "Owner - Create Walk-in POS Booking (0% Commission)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"court_id\": \"{{court_id}}\",\n  \"start_time\": \"2026-12-05T11:00:00.000Z\",\n  \"end_time\": \"2026-12-05T12:00:00.000Z\",\n  \"customer_name\": \"Khách gọi điện đặt sân\",\n  \"customer_phone\": \"0909123456\",\n  \"paid\": true\n}"
+            },
+            "url": "{{base_url}}/api/bookings/walk-in"
+          }
+        },
+        {
+          "name": "Owner - Create VNPay Commission Settlement URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/api/payment/create-commission-vnpay-url"
+          }
+        },
+        {
+          "name": "Owner - Public Reply to Customer Rating",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reply\": \"Cảm ơn bạn đã ghé sân PlayNEX Central, hẹn gặp lại đội bạn tuần tới!\"\n}" },
+            "url": "{{base_url}}/api/ratings/RATING_ID/owner-reply"
+          }
+        },
+        {
+          "name": "Player - Report Booking Dispute / Refund Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Sân bị ngập nước do mưa lớn không thể thi đấu theo giờ đã cọc.\"\n}" },
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/dispute"
+          }
+        },
+        {
+          "name": "Player - Report Violating Community Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Nội dung quảng cáo sai quy định cộng đồng.\"\n}" },
+            "url": "{{base_url}}/api/posts/{{post_id}}/report"
+          }
+        },
+        {
+          "name": "Admin - Owner Commission Ledger & Debt Action",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"action\": \"remind\",\n  \"reason\": \"Đề nghị đối soát hoa hồng kỳ cuối tháng.\"\n}" },
+            "url": "{{base_url}}/api/admin/owners/OWNER_ID/debt-action"
+          }
+        },
+        {
+          "name": "Admin - Resolve Booking Dispute (Refund / Reject)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"resolution\": \"refund\",\n  \"note\": \"Xác nhận sự cố thời tiết tại sân, chấp thuận hoàn cọc.\"\n}" },
+            "url": "{{base_url}}/api/admin/bookings/{{booking_id}}/resolve-dispute"
+          }
+        },
+        {
+          "name": "Admin - Get & Update Dynamic Platform Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"commissionRate\": 0.05,\n  \"vnpayHoldMinutes\": 15,\n  \"maxUnsettledCommissionVnd\": 2000000,\n  \"autoApproveCleanPosts\": true\n}"
+            },
+            "url": "{{base_url}}/api/admin/settings"
+          }
+        },
+        {
+          "name": "Admin - List Immutable Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/admin/audit-logs?limit=50&targetType=all"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Equipment Rental, 1-Click Matchmaking, Smart Split-Bill & AI Chatbot",
+      "item": [
+        {
+          "name": "Equipment - Get Time-Slot Available Stock",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/venues/{{venue_id}}/equipment-availability?start_time=2026-12-05T11:00:00.000Z&end_time=2026-12-05T13:00:00.000Z"
+          }
+        },
+        {
+          "name": "Equipment - Owner Update Venue Equipment Catalog",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"equipment_catalog\": [\n    {\n      \"name\": \"Vợt Pickleball Carbon T700\",\n      \"category\": \"racket\",\n      \"unit\": \"cây\",\n      \"price_per_unit\": 45000,\n      \"total_quantity\": 12,\n      \"is_active\": true,\n      \"note\": \"Mặt nhám 16mm chuẩn thi đấu\"\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/venues/{{venue_id}}/equipment"
+          }
+        },
+        {
+          "name": "Matchmaking - Get 1-Click Prefill From Booking",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/matchmaking-prefill"
+          }
+        },
+        {
+          "name": "Split-Bill - Get Pot Breakdown & VietQR List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/split-bill"
+          }
+        },
+        {
+          "name": "Split-Bill - Host Save Bank Account & Weighted Shares",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bank_bin\": \"970422\",\n  \"bank_short_name\": \"MBBank\",\n  \"account_no\": \"090123456789\",\n  \"account_name\": \"NGUYEN VAN MINH\",\n  \"extra_cost\": 30000,\n  \"extra_note\": \"Nước suối ướp lạnh\",\n  \"participants\": [\n    { \"name\": \"Chủ kèo Minh\", \"is_host\": true, \"share_weight\": 1 },\n    { \"name\": \"Hùng\", \"is_host\": false, \"share_weight\": 1 }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/split-bill"
+          }
+        },
+        {
+          "name": "Split-Bill - Claim Or Confirm Participant Payment",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"action\": \"confirm_paid\"\n}" },
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/split-bill/participants/PARTICIPANT_ID"
+          }
+        },
+        {
+          "name": "Split-Bill - Send Realtime Socket Reminder To Unpaid Teammates",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/bookings/{{booking_id}}/split-bill/remind"
+          }
+        },
+        {
+          "name": "AI Chatbot - Get Active Provider Status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/ai/status"
+          }
+        },
+        {
+          "name": "AI Chatbot - Grounded Multi-Provider Chat",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Sân nào tại Hồ Chí Minh có cho thuê vợt Pickleball?\",\n  \"history\": []\n}"
+            },
+            "url": "{{base_url}}/api/ai/chat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Equipment Rental Core Workflow (EquipmentRental)",
+      "item": [
+        {
+          "name": "Player - Create Standalone Online Equipment Rental",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"venue_id\": \"{{venue_id}}\",\n  \"start_time\": \"2026-12-05T11:00:00.000Z\",\n  \"end_time\": \"2026-12-05T13:00:00.000Z\",\n  \"items\": [\n    { \"equipment_id\": \"EQUIPMENT_ID\", \"quantity\": 2, \"selected_size\": \"\" }\n  ],\n  \"note\": \"Đặt giữ vợt trước cho kèo giao lưu tối Thứ 7\"\n}"
+            },
+            "url": "{{base_url}}/api/equipment-rentals"
+          }
+        },
+        {
+          "name": "Player - Get My Equipment Rental Slips",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/equipment-rentals/me"
+          }
+        },
+        {
+          "name": "Owner - Equipment Inventory & Dispatch Workspace",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/api/equipment-rentals/owner/workspace?venueId={{venue_id}}&status=all"
+          }
+        },
+        {
+          "name": "Owner - Create Walk-in POS Equipment Rental Slip",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"venue_id\": \"{{venue_id}}\",\n  \"customer_name\": \"Trần Hoàng Phúc\",\n  \"customer_phone\": \"0918889999\",\n  \"duration_hours\": 2,\n  \"collateral_type\": \"cccd\",\n  \"collateral_note\": \"Giữ CCCD gắn chip ngăn số 2\",\n  \"items\": [\n    { \"equipment_id\": \"EQUIPMENT_ID\", \"quantity\": 2 }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/equipment-rentals/pos"
+          }
+        },
+        {
+          "name": "Owner - Hand Over Equipment & Record Collateral",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"collateral_type\": \"cccd\",\n  \"collateral_note\": \"Giữ CCCD khách tại quầy lễ tân\",\n  \"paid\": true\n}"
+            },
+            "url": "{{base_url}}/api/equipment-rentals/RENTAL_ID/hand-over"
+          }
+        },
+        {
+          "name": "Owner - Inspect Return, Refund Collateral Or Record Damage Compensation",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deposit_refunded\": true,\n  \"compensation_fee\": 0,\n  \"return_note\": \"Khách trả đủ dụng cụ nguyên vẹn\"\n}"
+            },
+            "url": "{{base_url}}/api/equipment-rentals/RENTAL_ID/return"
+          }
+        },
+        {
+          "name": "Cancel Reserved Equipment Rental Slip",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Thay đổi lịch thi đấu\"\n}"
+            },
+            "url": "{{base_url}}/api/equipment-rentals/RENTAL_ID/cancel"
           }
         }
       ]

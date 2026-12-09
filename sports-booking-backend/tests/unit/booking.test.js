@@ -69,4 +69,30 @@ describe('Booking Pricing, Timezone (GMT+7) & Validation Unit Tests', () => {
     await validate(createBookingValidation)(req, res, () => {});
     assert.equal(statusCode, 400);
   });
+
+  it('chấp nhận payload đặt nhiều sân con tùy chọn (court_ids) và ghi chú (note) hợp lệ', async () => {
+    let nextCalled = false;
+    const req = {
+      body: {
+        court_id: '66f100000000000000000001',
+        court_ids: ['66f100000000000000000001', '66f100000000000000000003'],
+        count: 2,
+        start_time: '2026-12-10T11:00:00.000Z',
+        end_time: '2026-12-10T12:00:00.000Z',
+        payment_method: 'vnpay',
+        deposit_rate: 0.3,
+        note: 'Thuê thêm 2 vợt cầu lông tại quầy',
+      },
+    };
+    const res = {
+      status() {
+        return this;
+      },
+      json() {},
+    };
+    await validate(createBookingValidation)(req, res, () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, true);
+  });
 });

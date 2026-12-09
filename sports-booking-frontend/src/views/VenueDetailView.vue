@@ -1,18 +1,27 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
-import { getPriceForTime, formatVND } from '../services/pricing'
+import { getPriceForTime, formatVND, formatShortVND } from '../services/pricing'
 import { getSocket, initializeSocket } from '../services/notificationSocket'
+import { redirectToRealVNPayGateway } from '../utils/vnpayRedirect'
 import UserProfileModal from '../components/UserProfileModal.vue'
 import VenueMapCard from '../components/venue/VenueMapCard.vue'
+import StandaloneEquipmentRentalModal from '../components/venue/StandaloneEquipmentRentalModal.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const toastStore = useToastStore()
+
+const formatDateGmt7 = (dateObj) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(dateObj)
+
+const todayGmt7 = formatDateGmt7(new Date())
+const tomorrowGmt7 = formatDateGmt7(new Date(Date.now() + 86400000))
 
 const showProfileModal = ref(false)
 const activeProfileUserId = ref(null)
@@ -26,27 +35,53 @@ function openUser(userOrId) {
 
 const venue = ref(null)
 const courts = ref([])
-const selectedCourtId = ref('')
-const bookingCount = ref(1)
-const showCourtPicker = ref(false)
-const selectedDate = ref(new Date().toISOString().slice(0, 10))
+const selectedCourtIds = ref([])
+const multiCourtMode = ref(false)
+const activeImageIndex = ref(0)
+
+const queryDateParam = String(route.query?.date || '').trim()
+const initialSelectedDate =
+  /^\d{4}-\d{2}-\d{2}$/.test(queryDateParam) && queryDateParam >= todayGmt7
+    ? queryDateParam
+    : todayGmt7
+const selectedDate = ref(initialSelectedDate)
+const minDate = todayGmt7
 const bookedRanges = ref([])
 const loading = ref(true)
 const loadingAvailability = ref(false)
 const submitting = ref(false)
 const errorMsg = ref('')
 const successMsg = ref('')
+
 const ratings = ref([])
 const loadingRatings = ref(false)
 const showRatingModal = ref(false)
 const ratingForm = ref({ score: 5, comment: '' })
 const submittingRating = ref(false)
 
-// Payment & Deposit state
+// Payment, Deposit, Equipment Rental & Post-Booking Matchmaking state
 const selectedPaymentMethod = ref('vnpay') // 'vnpay' | 'cash'
-const depositRate = ref(0.3) // 0.3 (30%) | 0.5 (50%) | 1.0 (100%)
+const depositRate = ref(0.3) // 0.3 | 0.5 | 1.0
+const bookingNote = ref('')
+const availableEquipment = ref([])
+const loadingEquipment = ref(false)
+const selectedEquipmentQty = ref({})
+const selectedEquipmentSize = ref({})
+const showStandaloneRentalModal = ref(false)
+const lastBookedInfo = ref(null)
+
 const replyDrafts = ref({})
 const replyingRatingId = ref(null)
+
+const sportLabels = {
+  badminton: 'Cầu lông',
+  football: 'Bóng đá',
+  pickleball: 'Pickleball',
+  tennis: 'Tennis',
+  volleyball: 'Bóng chuyền',
+  basketball: 'Bóng rổ',
+  other: 'Đa năng',
+}
 
 async function submitOwnerReply(rating) {
   const draft = String(replyDrafts.value[rating._id] || '').trim()
@@ -60,7 +95,7 @@ async function submitOwnerReply(rating) {
     rating.owner_reply = data?.data?.rating?.owner_reply || draft
     rating.owner_replied_at = data?.data?.rating?.owner_replied_at || new Date().toISOString()
     replyDrafts.value[rating._id] = ''
-    toastStore.show('Đã gửi phản hồi của Chủ sân thành công!', 'success', 4000)
+    toastStore.show('Đã đăng phản hồi của Chủ sân.', 'success', 4000)
   } catch (err) {
     toastStore.show(err.response?.data?.message || 'Không thể gửi phản hồi.', 'error', 4500)
   } finally {
@@ -70,8 +105,8 @@ async function submitOwnerReply(rating) {
 
 const HOURS = computed(() => {
   const openH = Number(String(venue.value?.open_time || '06:00').split(':')[0]) || 6
-  let closeH = Number(String(venue.value?.close_time || '23:00').split(':')[0]) || 24
-  if (closeH <= openH) closeH = 24
+  let closeH = Number(String(venue.value?.close_time || '22:00').split(':')[0]) || 22
+  if (closeH <= openH) closeH = 22
   return Array.from({ length: closeH - openH }, (_, i) => i + openH)
 })
 
@@ -83,48 +118,96 @@ const orderedCourts = computed(() => {
     return aNum - bNum || String(a.name).localeCompare(String(b.name))
   })
 })
-const selectedCourt = computed(() => courts.value.find((c) => c._id === selectedCourtId.value) || null)
-const venueImages = computed(() => venue.value?.images || [])
-const courtPickerGroups = computed(() => {
-  const rows = []
-  for (let i = 0; i < orderedCourts.value.length; i += 4) {
-    rows.push({ key: `court-row-${i}`, items: orderedCourts.value.slice(i, i + 4) })
-  }
-  return rows
+
+const selectedCourts = computed(() =>
+  orderedCourts.value.filter((c) => selectedCourtIds.value.includes(c._id))
+)
+
+const primaryCourt = computed(() => selectedCourts.value[0] || orderedCourts.value[0] || null)
+
+const venueImages = computed(() => {
+  const list = venue.value?.images || []
+  return list.length
+    ? list
+    : ['https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=80']
 })
+
+const activeHeroImage = computed(
+  () => venueImages.value[activeImageIndex.value] || venueImages.value[0]
+)
+
+const secondaryImages = computed(() => {
+  if (venueImages.value.length <= 1) return []
+  return venueImages.value
+    .map((url, idx) => ({ url, idx }))
+    .filter((item) => item.idx !== activeImageIndex.value)
+    .slice(0, 2)
+})
+
+function prevImage() {
+  if (venueImages.value.length <= 1) return
+  activeImageIndex.value =
+    (activeImageIndex.value - 1 + venueImages.value.length) % venueImages.value.length
+}
+
+function nextImage() {
+  if (venueImages.value.length <= 1) return
+  activeImageIndex.value = (activeImageIndex.value + 1) % venueImages.value.length
+}
+
+const fullVenueAddress = computed(() =>
+  [venue.value?.detailed_address, venue.value?.province].filter(Boolean).join(', ') ||
+  'Đang cập nhật địa chỉ'
+)
+
+const hasVenueRating = computed(() => Number(venue.value?.rating || 0) > 0)
+
 const isVenueOwner = computed(() => {
   const ownerId = venue.value?.owner_id?._id || venue.value?.owner_id
   const userId = auth.user?._id || auth.user?.id
   return Boolean(ownerId && userId && String(ownerId) === String(userId))
 })
-const primaryImage = computed(
-  () => venueImages.value[0] || 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=80'
-)
 
 const rangeStart = ref(null)
 const rangeEnd = ref(null)
-const minDate = new Date().toISOString().slice(0, 10)
 
 const bookingDuration = computed(() =>
-  rangeStart.value !== null && rangeEnd.value !== null ? rangeEnd.value - rangeStart.value : 0,
+  rangeStart.value !== null && rangeEnd.value !== null && rangeEnd.value > rangeStart.value
+    ? rangeEnd.value - rangeStart.value
+    : 0
 )
+
 const formattedDate = computed(() =>
-  new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
-    .format(new Date(`${selectedDate.value}T00:00:00`)),
+  new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date(`${selectedDate.value}T12:00:00+07:00`))
 )
-const hasCompleteSlot = computed(() => bookingDuration.value > 0)
+
+const hasCompleteSlot = computed(() => bookingDuration.value > 0 && selectedCourts.value.length > 0)
 
 function slotDateTime(hour) {
-  return new Date(`${selectedDate.value}T${String(hour).padStart(2, '0')}:00:00`)
+  if (hour === 24) {
+    const baseMs = new Date(`${selectedDate.value}T00:00:00+07:00`).getTime()
+    return new Date(baseMs + 86400000)
+  }
+  return new Date(`${selectedDate.value}T${String(hour).padStart(2, '0')}:00:00+07:00`)
+}
+
+function slotMidPoint(hour) {
+  return new Date(`${selectedDate.value}T${String(hour).padStart(2, '0')}:15:00+07:00`)
 }
 
 function isPast(hour) {
-  return slotDateTime(hour).getTime() < Date.now()
+  return slotDateTime(hour).getTime() <= Date.now()
 }
 
 function isBooked(hour) {
   const slotStart = slotDateTime(hour).getTime()
-  const slotEnd = slotStart + 60 * 60 * 1000
+  const slotEnd = slotStart + 3600000
   return bookedRanges.value.some((b) => {
     const bs = new Date(b.start_time).getTime()
     const be = new Date(b.end_time).getTime()
@@ -135,10 +218,12 @@ function isBooked(hour) {
 function slotState(hour) {
   if (isPast(hour)) return 'past'
   if (isBooked(hour)) return 'booked'
-  if (rangeStart.value !== null && rangeEnd.value !== null && hour >= rangeStart.value && hour < rangeEnd.value) {
-    return 'selected'
-  }
-  if (rangeStart.value !== null && rangeEnd.value === null && hour === rangeStart.value) {
+  if (
+    rangeStart.value !== null &&
+    rangeEnd.value !== null &&
+    hour >= rangeStart.value &&
+    hour < rangeEnd.value
+  ) {
     return 'selected'
   }
   return 'free'
@@ -155,28 +240,29 @@ function handleSlotClick(hour) {
   errorMsg.value = ''
   if (isPast(hour) || isBooked(hour)) return
 
-  if (rangeStart.value === null) {
+  if (rangeStart.value === null || rangeEnd.value === null) {
     rangeStart.value = hour
-    rangeEnd.value = null
+    rangeEnd.value = hour + 1
     return
   }
 
-  if (rangeEnd.value === null) {
-    if (hour === rangeStart.value) {
-      rangeStart.value = null
-      return
-    }
-    if (hour > rangeStart.value && rangeIsClear(rangeStart.value, hour + 1)) {
-      rangeEnd.value = hour + 1
-      return
-    }
+  if (rangeStart.value === hour && rangeEnd.value === hour + 1) {
+    clearSelection()
+    return
+  }
+
+  if (hour >= rangeEnd.value && rangeIsClear(rangeStart.value, hour + 1)) {
+    rangeEnd.value = hour + 1
+    return
+  }
+
+  if (hour < rangeStart.value && rangeIsClear(hour, rangeEnd.value)) {
     rangeStart.value = hour
-    rangeEnd.value = null
     return
   }
 
   rangeStart.value = hour
-  rangeEnd.value = null
+  rangeEnd.value = hour + 1
 }
 
 function clearSelection() {
@@ -184,50 +270,135 @@ function clearSelection() {
   rangeEnd.value = null
 }
 
-const selectedCourtRange = computed(() => {
-  if (!selectedCourtId.value || !orderedCourts.value.length) return []
-  const startIndex = orderedCourts.value.findIndex((court) => court._id === selectedCourtId.value)
-  if (startIndex === -1) return []
-  const count = Math.max(1, Number(bookingCount.value) || 1)
-  return orderedCourts.value.slice(startIndex, Math.min(startIndex + count, orderedCourts.value.length))
-})
-
-function getCourtDisplayLabel(court) {
-  if (!court) return 'Chưa chọn'
-  const match = String(court.name).match(/\d+/)
-  const number = match ? match[0] : ''
-  return number ? `Sân ${number}` : String(court.name)
+function handleCourtSelect(courtId) {
+  if (!multiCourtMode.value) {
+    selectedCourtIds.value = [courtId]
+    return
+  }
+  const idx = selectedCourtIds.value.indexOf(courtId)
+  if (idx > -1) {
+    if (selectedCourtIds.value.length > 1) {
+      selectedCourtIds.value.splice(idx, 1)
+    }
+  } else {
+    selectedCourtIds.value.push(courtId)
+  }
 }
 
-const selectedCourtRangeLabel = computed(() => {
-  const range = selectedCourtRange.value
-  if (!range.length) return 'Chưa chọn sân bắt đầu'
-  if (range.length === 1) return getCourtDisplayLabel(range[0])
-  return `${getCourtDisplayLabel(range[0])} → ${getCourtDisplayLabel(range[range.length - 1])}`
+function toggleMultiCourtMode() {
+  multiCourtMode.value = !multiCourtMode.value
+  if (!multiCourtMode.value && selectedCourtIds.value.length > 1) {
+    selectedCourtIds.value = [selectedCourtIds.value[0]]
+  }
+}
+
+function getHourCellPrice(hour) {
+  const targets = selectedCourts.value.length
+    ? selectedCourts.value
+    : primaryCourt.value
+      ? [primaryCourt.value]
+      : []
+  if (!targets.length) return venue.value?.price_per_hour || 0
+  const mid = slotMidPoint(hour)
+  return targets.reduce((sum, c) => sum + getPriceForTime(c, mid), 0)
+}
+
+function isPeakHourSlot(hour) {
+  const c = primaryCourt.value
+  if (!c || !c.pricingRules?.length) return false
+  const price = getPriceForTime(c, slotMidPoint(hour))
+  return price > Number(c.defaultPricePerHour || 0)
+}
+
+const activeVenueEquipment = computed(() =>
+  (venue.value?.equipment_catalog || []).filter(
+    (item) => item.is_active !== false && Number(item.total_quantity || 0) > 0
+  )
+)
+
+const displayEquipmentList = computed(() => {
+  if (hasCompleteSlot.value && availableEquipment.value.length) {
+    return availableEquipment.value
+  }
+  return activeVenueEquipment.value.map((item) => ({
+    ...item,
+    reserved_quantity: 0,
+    available_quantity: Number(item.total_quantity || 0),
+  }))
 })
 
-const singleCourtTotal = computed(() => {
-  if (!selectedCourt.value || rangeStart.value === null || rangeEnd.value === null) return 0
+function getEquipmentQty(eqId) {
+  return Number(selectedEquipmentQty.value[String(eqId)] || 0)
+}
+
+function adjustEquipmentQty(eq, delta) {
+  const key = String(eq._id)
+  const maxStock = Number(eq.available_quantity ?? eq.total_quantity ?? 0)
+  const next = Math.max(0, Math.min(maxStock, getEquipmentQty(key) + delta))
+  selectedEquipmentQty.value = {
+    ...selectedEquipmentQty.value,
+    [key]: next,
+  }
+  if (next > 0 && Array.isArray(eq.sizes) && eq.sizes.length && !selectedEquipmentSize.value[key]) {
+    selectedEquipmentSize.value = {
+      ...selectedEquipmentSize.value,
+      [key]: eq.sizes[0],
+    }
+  }
+}
+
+function getEquipmentSize(eq) {
+  const key = String(eq._id)
+  return selectedEquipmentSize.value[key] || eq.sizes?.[0] || ''
+}
+
+function setEquipmentSize(eqId, sizeVal) {
+  selectedEquipmentSize.value = {
+    ...selectedEquipmentSize.value,
+    [String(eqId)]: sizeVal,
+  }
+}
+
+const equipmentTotal = computed(() =>
+  displayEquipmentList.value.reduce((sum, eq) => {
+    const qty = getEquipmentQty(eq._id)
+    if (qty <= 0) return sum
+    const unitPrice = Number(eq.price_per_unit || 0)
+    const mult =
+      eq.pricing_type === 'per_hour' && eq.item_type !== 'consumable'
+        ? Math.max(1, Number(bookingDuration.value || 1))
+        : 1
+    return sum + Math.round(qty * unitPrice * mult)
+  }, 0)
+)
+
+const selectedEquipmentPayload = computed(() =>
+  displayEquipmentList.value
+    .map((eq) => {
+      const sizeVal = Array.isArray(eq.sizes) && eq.sizes.length ? getEquipmentSize(eq) : ''
+      return {
+        equipment_id: String(eq._id),
+        quantity: getEquipmentQty(eq._id),
+        ...(sizeVal ? { selected_size: sizeVal } : {}),
+      }
+    })
+    .filter((item) => item.quantity > 0)
+)
+
+const courtSubtotal = computed(() => {
+  if (!selectedCourts.value.length || rangeStart.value === null || rangeEnd.value === null) return 0
   let total = 0
-  for (let h = rangeStart.value; h < rangeEnd.value; h += 1) {
-    total += getPriceForTime(selectedCourt.value, slotDateTime(h))
+  for (const court of selectedCourts.value) {
+    for (let h = rangeStart.value; h < rangeEnd.value; h += 1) {
+      total += getPriceForTime(court, slotMidPoint(h))
+    }
   }
   return total
 })
 
 const estimatedTotal = computed(() => {
-  if (!selectedCourtRange.value.length || rangeStart.value === null || rangeEnd.value === null) return 0
-  const count = Math.max(1, Number(bookingCount.value) || 1)
-  if (selectedCourtRange.value.length >= count) {
-    let total = 0
-    for (const court of selectedCourtRange.value) {
-      for (let h = rangeStart.value; h < rangeEnd.value; h += 1) {
-        total += getPriceForTime(court, slotDateTime(h))
-      }
-    }
-    return total
-  }
-  return singleCourtTotal.value * count
+  if (!hasCompleteSlot.value) return 0
+  return courtSubtotal.value + equipmentTotal.value
 })
 
 const depositAmount = computed(() => {
@@ -235,18 +406,17 @@ const depositAmount = computed(() => {
   return Math.round(estimatedTotal.value * Number(depositRate.value || 0.3))
 })
 
-const remainingAmount = computed(() => {
-  return Math.max(0, estimatedTotal.value - depositAmount.value)
-})
+const remainingAmount = computed(() => Math.max(0, estimatedTotal.value - depositAmount.value))
 
-function isCourtInSelectedRange(courtId) {
-  return selectedCourtRange.value.some((court) => court._id === courtId)
-}
+const selectedCourtsSummary = computed(() => {
+  if (!selectedCourts.value.length) return 'Chưa chọn sân'
+  return selectedCourts.value.map((c) => c.name).join(', ')
+})
 
 async function fetchVenue() {
   const { data } = await api.get(`/venues/${props.id}`)
   venue.value = data.data.venue
-  // Tự động chuyển URL trên address bar sang slug sạch nếu người dùng đang truy cập bằng ID
+  activeImageIndex.value = 0
   if (venue.value?.slug && props.id !== venue.value.slug) {
     router.replace({ name: 'venue-detail', params: { id: venue.value.slug } })
   }
@@ -255,40 +425,28 @@ async function fetchVenue() {
 async function fetchCourts() {
   const targetId = venue.value?._id || props.id
   const { data } = await api.get(`/venues/${targetId}/courts`)
-  courts.value = data.data.courts
-  if (courts.value.length && !selectedCourtId.value) {
-    selectedCourtId.value = courts.value[0]._id
-  }
-  if (courts.value.length) {
-    bookingCount.value = Math.min(Number(bookingCount.value) || 1, courts.value.length)
-  } else {
-    bookingCount.value = 1
+  courts.value = data.data.courts || []
+  if (courts.value.length && !selectedCourtIds.value.length) {
+    selectedCourtIds.value = [orderedCourts.value[0]._id]
   }
 }
 
 async function fetchAvailability() {
-  if (!selectedCourtId.value) return
+  if (!selectedCourtIds.value.length) return
   loadingAvailability.value = true
   clearSelection()
   try {
-    const range = selectedCourtRange.value
-    if (range && range.length > 1) {
-      // Khi chọn nhiều sân, tải lịch bận của tất cả các sân trong dải để đảm bảo không bị trùng
-      const results = await Promise.all(
-        range.map((c) => api.get(`/courts/${c._id}/availability`, { params: { date: selectedDate.value } }))
+    const results = await Promise.all(
+      selectedCourtIds.value.map((cid) =>
+        api.get(`/courts/${cid}/availability`, { params: { date: selectedDate.value } })
       )
-      const mergedSlots = []
-      results.forEach((res) => {
-        const slots = res.data?.data?.bookedSlots || []
-        mergedSlots.push(...slots)
-      })
-      bookedRanges.value = mergedSlots
-    } else {
-      const { data } = await api.get(`/courts/${selectedCourtId.value}/availability`, {
-        params: { date: selectedDate.value },
-      })
-      bookedRanges.value = data.data.bookedSlots || []
-    }
+    )
+    const mergedSlots = []
+    results.forEach((res) => {
+      const slots = res.data?.data?.bookedSlots || []
+      mergedSlots.push(...slots)
+    })
+    bookedRanges.value = mergedSlots
   } catch (err) {
     bookedRanges.value = []
     errorMsg.value = err.response?.data?.message || 'Không thể tải lịch trống. Vui lòng thử lại.'
@@ -303,7 +461,7 @@ async function fetchRatings() {
     const targetId = venue.value?._id || props.id
     const { data } = await api.get(`/ratings/venue/${targetId}`)
     ratings.value = data.data.ratings || []
-  } catch (err) {
+  } catch {
     ratings.value = []
   } finally {
     loadingRatings.value = false
@@ -325,7 +483,8 @@ async function openRatingModal() {
     const { data } = await api.get(`/ratings/venue/${targetId}/eligibility`)
     if (!data?.data?.canRate) {
       toastStore.show(
-        data?.data?.message || 'Bạn chỉ có thể đánh giá sau khi hoàn thành buổi chơi và được chủ sân xác nhận đã chơi & thu tiền.',
+        data?.data?.message ||
+          'Bạn chỉ có thể đánh giá sau khi hoàn thành buổi chơi và được chủ sân xác nhận đã chơi & thu tiền.',
         'warning',
         6000
       )
@@ -341,10 +500,12 @@ async function openRatingModal() {
     }
     showRatingModal.value = true
   } catch (err) {
-    const errMsg =
+    toastStore.show(
       err.response?.data?.message ||
-      'Bạn chỉ có thể đánh giá sau khi hoàn thành buổi chơi và được chủ sân xác nhận đã chơi & thu tiền.'
-    toastStore.show(errMsg, 'warning', 6000)
+        'Bạn chỉ có thể đánh giá sau khi hoàn thành buổi chơi và được chủ sân xác nhận.',
+      'warning',
+      6000
+    )
   }
 }
 
@@ -357,74 +518,139 @@ async function submitRating() {
   submittingRating.value = true
   try {
     const targetId = venue.value?._id || props.id
-    await api.post('/ratings', { venue_id: targetId, score: ratingForm.value.score, comment: ratingForm.value.comment })
+    await api.post('/ratings', {
+      venue_id: targetId,
+      score: ratingForm.value.score,
+      comment: ratingForm.value.comment,
+    })
     await fetchRatings()
     showRatingModal.value = false
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    toastStore.show('Đánh giá của bạn đã được gửi thành công và đang chờ Admin duyệt.', 'warning', 5000)
+    toastStore.show('Đánh giá của bạn đã được gửi và đang chờ Ban quản trị duyệt.', 'success', 5000)
   } catch (err) {
-    const errMsg = err.response?.data?.message || 'Gửi đánh giá thất bại.'
-    toastStore.show(errMsg, 'error', 5000)
+    toastStore.show(err.response?.data?.message || 'Gửi đánh giá thất bại.', 'error', 5000)
   } finally {
     submittingRating.value = false
+  }
+}
+
+async function fetchEquipmentAvailability() {
+  if (!venue.value?._id || !activeVenueEquipment.value.length || !hasCompleteSlot.value) {
+    availableEquipment.value = []
+    return
+  }
+  loadingEquipment.value = true
+  try {
+    const { data } = await api.get(`/venues/${venue.value._id}/equipment-availability`, {
+      params: {
+        start_time: slotDateTime(rangeStart.value).toISOString(),
+        end_time: slotDateTime(rangeEnd.value).toISOString(),
+      },
+    })
+    const items = data?.data?.items || []
+    availableEquipment.value = items
+
+    // Clamp selected quantities to real-time remaining stock
+    const nextQty = { ...selectedEquipmentQty.value }
+    for (const eq of items) {
+      const key = String(eq._id)
+      const maxAvail = Number(eq.available_quantity ?? 0)
+      if ((nextQty[key] || 0) > maxAvail) {
+        nextQty[key] = maxAvail
+      }
+    }
+    selectedEquipmentQty.value = nextQty
+  } catch {
+    availableEquipment.value = []
+  } finally {
+    loadingEquipment.value = false
   }
 }
 
 async function handleBooking() {
   errorMsg.value = ''
   successMsg.value = ''
+  lastBookedInfo.value = null
 
   if (!auth.isAuthenticated) {
     router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
     return
   }
   if (isVenueOwner.value) {
-    errorMsg.value = 'Chủ sân không thể đặt sân thuộc cơ sở của chính mình.'
+    errorMsg.value = 'Chủ sân vui lòng khóa lịch hoặc tạo đơn vãng lai trong Trung tâm điều hành.'
+    return
+  }
+  if (!selectedCourts.value.length) {
+    errorMsg.value = 'Vui lòng chọn ít nhất 1 sân con để đặt lịch.'
     return
   }
   if (rangeStart.value === null || rangeEnd.value === null) {
-    errorMsg.value = 'Vui lòng chọn khung giờ muốn đặt (bấm giờ bắt đầu, rồi bấm giờ kết thúc).'
+    errorMsg.value = 'Vui lòng bấm chọn ít nhất 1 khung giờ trống trên bảng lịch.'
     return
   }
 
   submitting.value = true
   try {
     const payload = {
-      court_id: selectedCourtId.value,
-      count: Number(bookingCount.value) || 1,
+      court_id: selectedCourtIds.value[0],
+      court_ids: selectedCourtIds.value,
+      count: selectedCourtIds.value.length,
       start_time: slotDateTime(rangeStart.value).toISOString(),
       end_time: slotDateTime(rangeEnd.value).toISOString(),
       payment_method: selectedPaymentMethod.value,
       deposit_rate: selectedPaymentMethod.value === 'vnpay' ? Number(depositRate.value || 0.3) : 0,
+      note: bookingNote.value.trim() || undefined,
+      equipment_items: selectedEquipmentPayload.value.length
+        ? selectedEquipmentPayload.value
+        : undefined,
     }
 
     const { data } = await api.post('/bookings', payload)
+    const createdBooking = data.data?.booking
 
-    // Nếu chọn thanh toán cọc VNPay
     if (selectedPaymentMethod.value === 'vnpay') {
-      const b = data.data?.booking
-      toastStore.show('Đang chuyển hướng sang cổng thanh toán VNPAY-QR...', 'success', 3000)
+      toastStore.show('Đang chuyển hướng tới Cổng Thanh Toán VNPay...', 'success', 3000)
+      const targetBookingId = String(createdBooking?._id || '')
+      const depAmt =
+        createdBooking?.total_deposit_amount ||
+        createdBooking?.deposit_amount ||
+        depositAmount.value
+      const orderInfoStr = `Coc tien san PlayNEX Don ${targetBookingId ? targetBookingId.slice(-6).toUpperCase() : ''}`
+
+      if (createdBooking?.paymentUrl) {
+        redirectToRealVNPayGateway({
+          paymentUrl: createdBooking.paymentUrl,
+          txnRef: createdBooking.txnRef || '',
+          createDate: createdBooking.vnpayCreateDate || '',
+          bookingId: targetBookingId,
+          amount: depAmt,
+          orderInfo: orderInfoStr,
+        })
+        return
+      }
+
       router.push({
         name: 'vnpay-checkout',
-        query: {
-          booking_id: b?._id,
-          amount: b?.total_deposit_amount || b?.deposit_amount || depositAmount.value,
-          orderInfo: `Coc tien san PlayNEX - Don #${b?._id ? b._id.slice(-6).toUpperCase() : ''}`,
-          txnRef: b?.txnRef || `${b?._id}_${Date.now()}`,
-          paymentUrl: b?.paymentUrl || '',
-        },
+        params: { id: targetBookingId },
       })
       return
     }
 
-    successMsg.value = 'Đặt sân thành công! Đơn của bạn đang chờ chủ sân xác nhận.'
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    toastStore.show('Đặt sân thành công! Đơn đặt sân của bạn đang ở trạng thái chờ chủ sân xác nhận.', 'success', 5000)
-    rangeStart.value = null
-    rangeEnd.value = null
+    successMsg.value = 'Đặt sân thành công! Đơn đặt sân đang chờ Chủ sân xác nhận.'
+    lastBookedInfo.value = {
+      bookingId: createdBooking?._id,
+      code: createdBooking?._id ? String(createdBooking._id).slice(-6).toUpperCase() : '',
+    }
+    toastStore.show('Đặt sân thành công! Bạn có thể đăng bài tìm đồng đội ngay bên dưới.', 'success', 5000)
+                    bookingNote.value = ''
+    selectedEquipmentQty.value = {}
+    selectedEquipmentSize.value = {}
+    clearSelection()
     await fetchAvailability()
   } catch (err) {
-    errorMsg.value = err.response?.data?.message || 'Đặt sân thất bại. Khung giờ có thể vừa được người khác đặt.'
+    errorMsg.value =
+      err.response?.data?.errors?.[0]?.msg ||
+      err.response?.data?.message ||
+      'Đặt sân thất bại. Khung giờ hoặc dụng cụ có thể vừa hết số lượng.'
     await fetchAvailability()
   } finally {
     submitting.value = false
@@ -447,7 +673,8 @@ async function loadAllData() {
 
 function handleSlotReleased(payload) {
   if (!payload || !venue.value) return
-  if (String(payload.venue_id) === String(venue.value._id)) {
+  const targetVenueId = payload.venueId || payload.venue_id
+  if (String(targetVenueId) === String(venue.value._id)) {
     fetchAvailability()
   }
 }
@@ -471,745 +698,1070 @@ watch(
   () => props.id,
   (newId) => {
     if (newId && venue.value && venue.value.slug !== newId && venue.value._id !== newId) {
+      selectedCourtIds.value = []
       loadAllData()
     }
-  },
+  }
 )
 
-watch([selectedCourtId, selectedDate, bookingCount], fetchAvailability)
+watch([() => selectedCourtIds.value.join(','), selectedDate], () => {
+  if (selectedCourtIds.value.length) {
+    fetchAvailability()
+  }
+})
+
+watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
+  fetchEquipmentAvailability()
+})
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-[#BEEA4E] selection:text-slate-950">
-    
-    <!-- Loading State -->
-    <div v-if="loading" class="py-24 text-center">
-      <div class="inline-block h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-[#76933d]"></div>
-      <p class="mt-3 text-xs font-extrabold uppercase tracking-wider text-slate-500">Đang tải thông tin sân...</p>
+  <div class="min-h-screen bg-[#F8FAFC] text-slate-900 font-body antialiased selection:bg-[#BEEA4E] selection:text-slate-950">
+    <!-- Skeleton Loading State -->
+    <div v-if="loading" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+      <div class="h-20 rounded-2xl bg-slate-200/60 animate-pulse"></div>
+      <div class="h-80 rounded-3xl bg-slate-200/60 animate-pulse"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="lg:col-span-7 h-96 rounded-3xl bg-slate-200/60 animate-pulse"></div>
+        <div class="lg:col-span-5 h-96 rounded-3xl bg-slate-200/60 animate-pulse"></div>
+      </div>
     </div>
 
     <!-- Error State -->
-    <div v-else-if="!venue" class="mx-auto max-w-3xl px-4 py-20 text-center">
-      <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-50 text-rose-500 border border-rose-200 mb-4">
-        <font-awesome-icon icon="fa-solid fa-triangle-exclamation" class="text-2xl" />
+    <div v-else-if="!venue" class="mx-auto max-w-2xl px-4 py-24 text-center">
+      <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 mb-4">
+        <font-awesome-icon icon="fa-solid fa-triangle-exclamation" class="text-xl" />
       </div>
-      <h2 class="font-display text-2xl font-extrabold uppercase text-slate-900">Không tìm thấy sân</h2>
-      <p class="mt-2 text-sm text-slate-600">{{ errorMsg || 'Sân thể thao này không tồn tại hoặc chưa được quản trị viên duyệt.' }}</p>
+      <h2 class="font-body text-2xl font-bold tracking-tight text-slate-900">Không tìm thấy cơ sở sân</h2>
+      <p class="mt-2 text-sm text-slate-500">
+        {{ errorMsg || 'Cơ sở thể thao này không tồn tại hoặc đang chờ Ban quản trị phê duyệt.' }}
+      </p>
       <RouterLink
         to="/search"
-        class="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#BEEA4E] hover:bg-[#b0df3c] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-sm border border-slate-900/10 transition"
+        class="mt-6 inline-flex items-center gap-2 rounded-full bg-slate-900 hover:bg-slate-800 px-6 py-2.5 text-xs font-semibold text-white transition"
       >
         <font-awesome-icon icon="fa-solid fa-arrow-left" />
-        <span>Quay lại tìm kiếm</span>
+        <span>Quay lại tìm sân</span>
       </RouterLink>
     </div>
 
     <!-- Main Venue Detail Content -->
     <div v-else class="pb-20">
-      
-      <!-- Top Breadcrumb & Back Navigation -->
-      <div class="border-b border-slate-200 bg-white">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <RouterLink
-            to="/search"
-            class="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-slate-950 transition"
-          >
-            <font-awesome-icon icon="fa-solid fa-arrow-left" class="text-[10px]" />
-            <span>Quay lại danh sách sân</span>
-          </RouterLink>
+      <!-- =========================================================================
+           CLEAN EDITORIAL HEADER & BENTO GALLERY (NO MUDDY GRADIENT, NO BADGE SOUP)
+           ========================================================================= -->
+      <header class="bg-white border-b border-slate-200/80">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-8 space-y-6">
+          <!-- Row 1: Subtle Breadcrumb & Verified Status -->
+          <div class="flex items-center justify-between gap-4 text-xs">
+            <div class="flex items-center gap-2 text-slate-500 font-medium min-w-0">
+              <RouterLink
+                to="/search"
+                class="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-950 font-semibold transition shrink-0"
+              >
+                <font-awesome-icon icon="fa-solid fa-arrow-left" class="text-[10px]" />
+                <span>Danh sách sân</span>
+              </RouterLink>
+              <span class="text-slate-300">/</span>
+              <span class="shrink-0">{{ venue.province || 'Toàn quốc' }}</span>
+              <span class="text-slate-300 hidden sm:inline">/</span>
+              <span class="text-slate-800 font-semibold truncate hidden sm:inline">{{ venue.name }}</span>
+            </div>
 
-          <div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
-            <span>Tìm sân</span>
-            <span>/</span>
-            <span>{{ venue.province || 'Toàn quốc' }}</span>
-            <span>/</span>
-            <span class="font-bold text-slate-900 truncate max-w-[200px] sm:max-w-xs">{{ venue.name }}</span>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-700 shrink-0">
+              <font-awesome-icon icon="fa-solid fa-circle-check" class="text-emerald-600 text-[11px]" />
+              <span>Đối tác xác thực PlayNEX</span>
+            </span>
           </div>
-        </div>
-      </div>
 
-      <!-- Hero Summary Banner (Light + Soft Neon Ambient) -->
-      <section class="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-[#F3FCE0] via-white to-slate-50 pt-8 pb-10 px-4 sm:px-6 lg:px-8">
-        <!-- Ambient Glow -->
-        <div class="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-[#BEEA4E]/25 blur-3xl"></div>
-        <div class="pointer-events-none absolute -right-40 top-0 h-96 w-96 rounded-full bg-cyan-200/30 blur-3xl"></div>
-
-        <div class="mx-auto max-w-7xl relative">
-          
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            
-            <!-- Left Info Block -->
-            <div class="lg:col-span-7 space-y-4">
-              
-              <!-- Badges Row -->
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-900/15 bg-[#BEEA4E] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-sm">
-                  <font-awesome-icon icon="fa-solid fa-shield-halved" class="text-[10px]" />
-                  <span>Cơ sở đối tác PlayNEX</span>
-                </span>
-
-                <span
-                  v-for="sport in (venue.sports || [])"
-                  :key="sport"
-                  class="rounded-full bg-slate-900 text-white px-3 py-1 text-xs font-bold uppercase tracking-wider shadow-sm"
-                >
-                  {{ sport }}
-                </span>
-
-                <span v-if="venue.province" class="rounded-full bg-white border border-slate-300 text-slate-700 px-3 py-1 text-xs font-bold shadow-sm">
-                  <font-awesome-icon icon="fa-solid fa-location-dot" class="text-rose-500 mr-1" />
-                  {{ venue.province }}
-                </span>
-              </div>
-
-              <!-- Venue Main Headline -->
-              <h1 class="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold uppercase tracking-tight text-slate-900 leading-tight">
+          <!-- Row 2: Clean Venue Title + Single-Line Metadata + Cohesive Metrics Strip -->
+          <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
+            <!-- Left: Title & Calm Inline Metadata -->
+            <div class="space-y-2.5 min-w-0">
+              <h1 class="font-body text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-950 leading-snug">
                 {{ venue.name }}
               </h1>
 
-              <!-- Location Address -->
-              <p class="text-xs sm:text-sm text-slate-600 font-medium flex items-start gap-2">
-                <font-awesome-icon icon="fa-solid fa-location-dot" class="text-rose-500 text-sm mt-0.5 shrink-0" />
-                <span>{{ venue.detailed_address || venue.province || 'Địa chỉ đang cập nhật' }}</span>
-              </p>
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-slate-600">
+                <!-- Rating -->
+                <span class="inline-flex items-center gap-1 font-semibold text-slate-900 tabular-nums">
+                  <font-awesome-icon icon="fa-solid fa-star" class="text-amber-500 text-xs" />
+                  <template v-if="hasVenueRating">
+                    <span>{{ Number(venue.rating).toFixed(1) }}</span>
+                    <span class="text-slate-400 font-normal">({{ ratings.length }} đánh giá)</span>
+                  </template>
+                  <span v-else>Mới</span>
+                </span>
 
-              <!-- Quick Highlights Grid -->
-              <div class="grid grid-cols-3 gap-3 pt-2 max-w-lg">
-                <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm text-center">
-                  <span class="text-[10px] uppercase font-bold text-slate-500 block">Đánh giá</span>
-                  <div class="mt-0.5 flex items-center justify-center gap-1 text-base font-extrabold text-slate-900">
-                    <font-awesome-icon icon="fa-solid fa-star" class="text-amber-500 text-xs" />
-                    <span>{{ venue.rating?.toFixed(1) || '5.0' }}</span>
-                  </div>
-                </div>
+                <span class="text-slate-300">·</span>
 
-                <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm text-center">
-                  <span class="text-[10px] uppercase font-bold text-slate-500 block">Giá từ</span>
-                  <div class="mt-0.5 text-base font-extrabold text-emerald-700 font-display">
-                    {{ formatVND(venue.price_per_hour || 0) }}
-                  </div>
-                </div>
+                <!-- Sport Category -->
+                <span class="font-medium text-slate-700">
+                  {{ (venue.sports || ['Thể thao']).join(', ') }}
+                </span>
 
-                <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm text-center">
-                  <span class="text-[10px] uppercase font-bold text-slate-500 block">Quy mô</span>
-                  <div class="mt-0.5 text-base font-extrabold text-blue-700">
-                    {{ venue.court_count || courts.length || 1 }} Sân
-                  </div>
-                </div>
-              </div>
+                <span class="text-slate-300">·</span>
 
-            </div>
-
-            <!-- Right Gallery Showcase -->
-            <div class="lg:col-span-5 space-y-3">
-              <div class="relative aspect-video w-full overflow-hidden rounded-3xl border-2 border-slate-900/10 bg-slate-100 shadow-lg">
-                <img
-                  :src="primaryImage"
-                  :alt="venue.name"
-                  class="h-full w-full object-cover"
-                />
-                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent"></div>
-                
-                <div class="absolute bottom-3 left-4 right-4 flex items-center justify-between text-white">
-                  <span class="text-xs font-bold uppercase tracking-wider bg-slate-950/80 px-2.5 py-1 rounded-full backdrop-blur">
-                    {{ courts.length }} sân sẵn sàng
-                  </span>
-                  <span class="text-xs font-bold text-[#BEEA4E]">
-                    {{ venue.sports?.[0] || 'Thể thao' }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Thumbnails -->
-              <div v-if="venueImages.length > 1" class="flex gap-2 overflow-x-auto pb-1">
-                <img
-                  v-for="(img, idx) in venueImages"
-                  :key="`${img}-${idx}`"
-                  :src="img"
-                  :alt="`${venue.name} ảnh ${idx + 1}`"
-                  class="h-16 w-24 shrink-0 rounded-xl border border-slate-200 object-cover shadow-sm hover:border-[#BEEA4E] transition"
-                />
+                <!-- Address -->
+                <span class="inline-flex items-center gap-1.5 text-slate-600">
+                  <font-awesome-icon icon="fa-solid fa-location-dot" class="text-slate-400 text-xs" />
+                  <span>{{ fullVenueAddress }}</span>
+                </span>
               </div>
             </div>
 
+            <!-- Right: Unified Metrics Strip (1 Font Family, Tabular Figures, Zero Clashing Colors) -->
+            <div class="inline-flex items-center divide-x divide-slate-200/90 rounded-2xl border border-slate-200/90 bg-slate-50/70 px-2 py-2.5 self-start lg:self-auto shrink-0">
+              <div class="px-3.5 sm:px-4">
+                <span class="block text-[11px] font-medium text-slate-500">Giờ mở cửa</span>
+                <strong class="mt-0.5 block text-sm font-semibold text-slate-900 tabular-nums">
+                  {{ venue.open_time || '06:00' }} – {{ venue.close_time || '22:00' }}
+                </strong>
+              </div>
+
+              <div class="px-3.5 sm:px-4">
+                <span class="block text-[11px] font-medium text-slate-500">Quy mô</span>
+                <strong class="mt-0.5 block text-sm font-semibold text-slate-900 tabular-nums">
+                  {{ courts.length || venue.court_count || 1 }} sân
+                </strong>
+              </div>
+
+              <div class="px-3.5 sm:px-4">
+                <span class="block text-[11px] font-medium text-slate-500">Giá thuê từ</span>
+                <strong class="mt-0.5 block text-sm sm:text-base font-bold text-slate-950 tabular-nums">
+                  {{ formatVND(venue.price_per_hour || 0) }}<span class="text-xs font-normal text-slate-500">/h</span>
+                </strong>
+              </div>
+            </div>
           </div>
 
-        </div>
-      </section>
-
-      <!-- Main Content Grid (Details on Left + Booking Sticky Panel on Right) -->
-      <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          <!-- LEFT COLUMN: Venue Info & Reviews -->
-          <div class="lg:col-span-7 space-y-6">
-            
-            <!-- Description & Facilities Card -->
-            <section class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-sm">
-              <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
-                <font-awesome-icon icon="fa-solid fa-circle-info" class="text-slate-900 text-sm" />
-                <h2 class="font-display text-lg font-extrabold uppercase text-slate-900">
-                  Thông tin &amp; Giới thiệu sân
-                </h2>
+          <!-- Row 3: Bento Photo Showcase (Double-Bezel Frame) -->
+          <div class="rounded-[1.75rem] bg-slate-100/80 p-1.5 ring-1 ring-slate-900/5">
+            <!-- Multi-Image Asymmetric Bento -->
+            <div
+              v-if="secondaryImages.length > 0"
+              class="grid grid-cols-1 md:grid-cols-12 gap-2 h-[260px] sm:h-[360px] rounded-[1.35rem] overflow-hidden"
+            >
+              <!-- Main Showcase Image -->
+              <div class="md:col-span-8 relative h-full bg-slate-900 overflow-hidden group">
+                <img
+                  :src="activeHeroImage"
+                  :alt="venue.name"
+                  class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+                />
+                <button
+                  type="button"
+                  class="absolute left-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                  @click="prevImage"
+                >
+                  <font-awesome-icon icon="fa-solid fa-chevron-left" class="text-xs" />
+                </button>
+                <button
+                  type="button"
+                  class="absolute right-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                  @click="nextImage"
+                >
+                  <font-awesome-icon icon="fa-solid fa-chevron-right" class="text-xs" />
+                </button>
+                <span class="absolute bottom-3 right-3 rounded-full bg-slate-950/75 px-3 py-1 text-xs font-medium text-white tabular-nums backdrop-blur-xs">
+                  {{ activeImageIndex + 1 }} / {{ venueImages.length }}
+                </span>
               </div>
 
-              <p class="mt-4 text-xs sm:text-sm text-slate-600 leading-relaxed font-medium">
-                {{ venue.description || 'Không gian thể thao chất lượng cao, trang bị mặt sân đạt chuẩn thi đấu, hệ thống chiếu sáng LED hiện đại, thoáng mát và tiện nghi đầy đủ cho các trận đấu luyện tập cũng như giao hữu.' }}
+              <!-- Side Stacked Photos -->
+              <div
+                class="hidden md:grid md:col-span-4 gap-2 h-full"
+                :class="secondaryImages.length > 1 ? 'grid-rows-2' : 'grid-rows-1'"
+              >
+                <button
+                  v-for="sec in secondaryImages"
+                  :key="sec.idx"
+                  type="button"
+                  class="relative h-full w-full overflow-hidden bg-slate-900 group cursor-pointer"
+                  @click="activeImageIndex = sec.idx"
+                >
+                  <img
+                    :src="sec.url"
+                    :alt="`${venue.name} ảnh ${sec.idx + 1}`"
+                    class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                  <div class="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/15 transition"></div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Single Image Wide Frame -->
+            <div
+              v-else
+              class="relative h-[240px] sm:h-[340px] w-full overflow-hidden rounded-[1.35rem] bg-slate-900"
+            >
+              <img
+                :src="activeHeroImage"
+                :alt="venue.name"
+                class="h-full w-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- =========================================================================
+           MAIN TWO-COLUMN WORKSPACE (LEFT: DETAILS & MAP, RIGHT: STICKY BOOKING)
+           ========================================================================= -->
+      <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <!-- LEFT COLUMN: Venue Info, Google Maps & Reviews -->
+          <div class="lg:col-span-7 space-y-6">
+            <!-- Description & Amenities -->
+            <section class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 shadow-[0_8px_30px_rgb(15,23,42,0.03)]">
+              <h2 class="font-body text-lg font-bold tracking-tight text-slate-900">
+                Giới thiệu cơ sở &amp; Tiện ích
+              </h2>
+
+              <p class="mt-3 text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                {{
+                  venue.description ||
+                  'Không gian thể thao tiêu chuẩn thi đấu, hệ thống chiếu sáng LED chống chói hiện đại, thoáng mát và tiện nghi đầy đủ cho luyện tập cũng như giao hữu.'
+                }}
               </p>
 
-              <!-- Amenities / Facilities -->
+              <!-- Promotions / Quick Updates integrated cleanly -->
+              <div
+                v-if="venue.quick_updates?.length"
+                class="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50 p-4 space-y-2"
+              >
+                <span class="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                  <font-awesome-icon icon="fa-solid fa-tag" class="text-emerald-600 text-xs" />
+                  Thông báo &amp; Ưu đãi từ chủ sân
+                </span>
+                <ul class="space-y-1.5">
+                  <li
+                    v-for="(item, index) in venue.quick_updates"
+                    :key="index"
+                    class="text-xs sm:text-sm text-slate-600 flex items-start gap-2"
+                  >
+                    <span class="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span>{{ item }}</span>
+                  </li>
+                </ul>
+              </div>
+
+              <!-- Amenities -->
               <div class="mt-6 pt-5 border-t border-slate-100">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-3">
-                  Tiện ích &amp; Dịch vụ tại cơ sở
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+                  Tiện ích đi kèm
                 </h3>
 
                 <div v-if="venue.amenities?.length" class="flex flex-wrap gap-2">
                   <span
                     v-for="(amenity, index) in venue.amenities"
                     :key="`${amenity}-${index}`"
-                    class="inline-flex items-center gap-1.5 rounded-xl bg-[#F3FCE0] border border-slate-900/10 px-3 py-1.5 text-xs font-bold text-slate-900"
+                    class="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700"
                   >
-                    <font-awesome-icon icon="fa-solid fa-check" class="text-emerald-700 text-[10px]" />
+                    <font-awesome-icon icon="fa-solid fa-check" class="text-emerald-600 text-[10px]" />
                     <span>{{ amenity }}</span>
                   </span>
                 </div>
                 <div v-else class="flex flex-wrap gap-2">
-                  <span class="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
-                    <font-awesome-icon icon="fa-solid fa-wifi" class="text-xs" />
-                    <span>Wifi miễn phí</span>
+                  <span class="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700">
+                    <font-awesome-icon icon="fa-solid fa-wifi" class="text-slate-400 text-xs" />
+                    <span>Wi-Fi miễn phí</span>
                   </span>
-                  <span class="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
-                    <font-awesome-icon icon="fa-solid fa-square-parking" class="text-xs" />
+                  <span class="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700">
+                    <font-awesome-icon icon="fa-solid fa-square-parking" class="text-slate-400 text-xs" />
                     <span>Bãi đỗ xe</span>
                   </span>
-                  <span class="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
-                    <font-awesome-icon icon="fa-solid fa-bottle-water" class="text-xs" />
-                    <span>Nước uống giải khát</span>
+                  <span class="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700">
+                    <font-awesome-icon icon="fa-solid fa-bottle-water" class="text-slate-400 text-xs" />
+                    <span>Nước giải khát</span>
                   </span>
-                  <span class="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
-                    <font-awesome-icon icon="fa-solid fa-shower" class="text-xs" />
-                    <span>Phòng thay đồ &amp; Tắm</span>
+                  <span class="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700">
+                    <font-awesome-icon icon="fa-solid fa-shower" class="text-slate-400 text-xs" />
+                    <span>Phòng thay đồ</span>
                   </span>
+                </div>
+              </div>
+
+              <!-- Equipment Rental Showcase -->
+              <div
+                v-if="activeVenueEquipment.length"
+                class="mt-6 pt-5 border-t border-slate-100"
+              >
+                <div class="flex items-center justify-between gap-3 mb-3.5 flex-wrap">
+                  <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                      <font-awesome-icon icon="fa-solid fa-bag-shopping" class="text-emerald-600 text-xs" />
+                      <span>Kho dụng cụ &amp; Thiết bị cho thuê tại sân</span>
+                    </h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">
+                      Có thể thuê kèm khi đặt sân hoặc đặt giữ riêng dụng cụ theo khung giờ khi đi giao lưu.
+                    </p>
+                  </div>
+                  <button
+                    v-if="!isVenueOwner"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-[#BEEA4E] px-3.5 py-2 text-xs font-bold shadow-xs transition cursor-pointer"
+                    @click="showStandaloneRentalModal = true"
+                  >
+                    <font-awesome-icon icon="fa-solid fa-bag-shopping" class="text-[11px]" />
+                    <span>Đặt thuê dụng cụ riêng</span>
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-body tabular-nums">
+                  <div
+                    v-for="eq in activeVenueEquipment"
+                    :key="eq._id"
+                    class="rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 flex items-start justify-between gap-3"
+                  >
+                    <div class="min-w-0 space-y-1">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          v-if="eq.code"
+                          class="rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
+                        >
+                          {{ eq.code }}
+                        </span>
+                        <span
+                          class="rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+                          :class="
+                            eq.item_type === 'consumable'
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-emerald-100 text-emerald-900'
+                          "
+                        >
+                          {{ eq.item_type === 'consumable' ? 'Tiêu hao' : 'Hoàn trả' }}
+                        </span>
+                      </div>
+                      <strong class="block text-xs font-bold text-slate-900 truncate">{{ eq.name }}</strong>
+                      <span class="block text-[11px] text-slate-500 truncate">
+                        {{
+                          eq.note ||
+                          `Khả dụng ${Math.max(0, Number(eq.total_quantity || 0) - Number(eq.maintenance_quantity || 0))} ${eq.unit || 'cái'} tại quầy`
+                        }}
+                      </span>
+                      <div
+                        v-if="(Array.isArray(eq.sizes) && eq.sizes.length) || Number(eq.security_deposit || 0) > 0"
+                        class="flex items-center gap-2 flex-wrap text-[10px] text-slate-500 pt-0.5"
+                      >
+                        <span v-if="Array.isArray(eq.sizes) && eq.sizes.length" class="font-medium text-slate-700">
+                          Size: {{ eq.sizes.join(', ') }}
+                        </span>
+                        <span v-if="Number(eq.security_deposit || 0) > 0 && eq.item_type !== 'consumable'">
+                          · Thế chân {{ formatVND(eq.security_deposit) }} hoặc CCCD
+                        </span>
+                      </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <strong class="block text-xs font-bold text-emerald-700">{{ formatVND(eq.price_per_unit || 0) }}</strong>
+                      <span class="text-[10px] text-slate-400">
+                        /{{ eq.unit || 'cái' }}{{ eq.pricing_type === 'per_hour' && eq.item_type !== 'consumable' ? '/giờ' : '/ca' }}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
 
-            <!-- Interactive OpenStreetMap & Haversine Distance Card -->
+            <!-- Google Maps Card -->
             <VenueMapCard :venue="venue" />
 
-            <!-- Quick Updates / Promotions (if any) -->
-            <section v-if="venue.quick_updates?.length" class="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-6 shadow-sm">
-              <div class="flex items-center gap-2 pb-3 border-b border-emerald-200/60">
-                <font-awesome-icon icon="fa-solid fa-tag" class="text-emerald-800 text-sm" />
-                <h2 class="font-display text-base font-extrabold uppercase text-emerald-900">
-                  Chương trình ưu đãi &amp; Tin nhanh
-                </h2>
-              </div>
-              <ul class="mt-3 space-y-2">
-                <li
-                  v-for="(item, index) in venue.quick_updates"
-                  :key="index"
-                  class="flex items-start gap-2 text-xs sm:text-sm font-semibold text-emerald-950"
-                >
-                  <font-awesome-icon icon="fa-solid fa-fire" class="text-amber-600 mt-0.5 text-xs shrink-0" />
-                  <span>{{ item }}</span>
-                </li>
-              </ul>
-            </section>
-
-            <!-- Verified Ratings & Reviews Card -->
-            <section class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-sm">
+            <!-- Verified Reviews Card -->
+            <section class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 shadow-[0_8px_30px_rgb(15,23,42,0.03)]">
               <div class="flex items-center justify-between pb-4 border-b border-slate-100 flex-wrap gap-3">
-                <div class="flex items-center gap-2">
-                  <font-awesome-icon icon="fa-solid fa-comments" class="text-slate-900 text-sm" />
-                  <h2 class="font-display text-lg font-extrabold uppercase text-slate-900">
-                    Đánh giá từ người chơi ({{ ratings.length }})
+                <div>
+                  <h2 class="font-body text-lg font-bold tracking-tight text-slate-900">
+                    Đánh giá từ người chơi
                   </h2>
+                  <p class="text-xs text-slate-500 mt-0.5">
+                    {{ ratings.length ? `${ratings.length} nhận xét xác thực sau buổi chơi` : 'Chưa có lượt đánh giá nào' }}
+                  </p>
                 </div>
 
-                <div class="flex items-center gap-2">
-                  <!-- Authenticated non-owner user can review directly without prior booking -->
+                <div>
                   <button
                     v-if="auth.isAuthenticated && !isVenueOwner"
                     type="button"
-                    class="inline-flex items-center gap-1.5 rounded-xl bg-[#BEEA4E] hover:bg-[#b0df3c] px-3.5 py-1.5 text-xs font-extrabold uppercase text-slate-950 shadow-sm border border-slate-900/10 transition cursor-pointer"
+                    class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
                     @click="openRatingModal"
                   >
-                    <font-awesome-icon icon="fa-solid fa-star" class="text-[10px]" />
+                    <font-awesome-icon icon="fa-solid fa-star" class="text-[10px] text-[#BEEA4E]" />
                     <span>Viết đánh giá</span>
                   </button>
 
-                  <!-- Guest prompt to login -->
                   <button
                     v-else-if="!auth.isAuthenticated"
                     type="button"
-                    class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition cursor-pointer"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition cursor-pointer"
                     @click="openRatingModal"
                   >
-                    <font-awesome-icon icon="fa-solid fa-right-to-bracket" class="text-[10px]" />
                     <span>Đăng nhập để đánh giá</span>
                   </button>
                 </div>
               </div>
 
-              <!-- Ratings List -->
-              <div v-if="loadingRatings" class="py-8 text-center text-xs text-slate-400 font-bold">
+              <div v-if="loadingRatings" class="py-8 text-center text-xs text-slate-400 font-medium">
                 Đang tải danh sách đánh giá...
               </div>
 
-              <div v-else-if="ratings.length" class="mt-4 space-y-3">
+              <div v-else-if="ratings.length" class="mt-4 space-y-4">
                 <div
                   v-for="r in ratings"
                   :key="r._id"
-                  class="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 transition"
+                  class="rounded-2xl border border-slate-100 bg-slate-50/50 p-4"
                 >
                   <div class="flex items-center justify-between">
-                    <!-- Avatar tròn bên trái + Tên bên phải (Bấm vào xem thông tin người dùng) -->
                     <button
                       type="button"
-                      class="flex items-center gap-2.5 text-left cursor-pointer hover:opacity-80 transition group"
+                      class="flex items-center gap-2.5 text-left cursor-pointer hover:opacity-80 transition"
                       @click="openUser(r.user_id)"
                     >
-                      <div class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-900/10 bg-[#BEEA4E] text-xs font-extrabold uppercase text-slate-950 overflow-hidden shadow-xs">
+                      <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-[#BEEA4E] overflow-hidden">
                         <img v-if="r.user_id?.avatar" :src="r.user_id.avatar" alt="Avatar" class="h-full w-full object-cover" />
                         <template v-else>{{ (r.user_id?.name || 'U').charAt(0).toUpperCase() }}</template>
                       </div>
-                      <span class="text-xs font-extrabold text-slate-900 group-hover:text-emerald-800 transition">{{ r.user_id?.name || 'Thành viên PlayNEX' }}</span>
+                      <div>
+                        <span class="block text-xs font-bold text-slate-900">
+                          {{ r.user_id?.name || 'Thành viên PlayNEX' }}
+                        </span>
+                        <span class="block text-[11px] text-slate-400 tabular-nums">
+                          {{ new Date(r.createdAt).toLocaleDateString('vi-VN') }}
+                        </span>
+                      </div>
                     </button>
 
-                    <div class="inline-flex items-center gap-1 text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-                      <font-awesome-icon icon="fa-solid fa-star" class="text-[10px]" />
-                      <span>{{ r.score }} / 5</span>
+                    <div class="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-800 tabular-nums">
+                      <font-awesome-icon icon="fa-solid fa-star" class="text-[10px] text-amber-500" />
+                      <span>{{ r.score }}.0</span>
                     </div>
                   </div>
 
-
-                  <p v-if="r.comment" class="mt-2 text-xs sm:text-sm text-slate-700 font-medium">
+                  <p v-if="r.comment" class="mt-3 text-sm text-slate-700 leading-relaxed">
                     {{ r.comment }}
                   </p>
 
-                  <div class="mt-2 text-[10px] font-bold text-slate-400 flex items-center justify-between">
-                    <span>{{ new Date(r.createdAt).toLocaleString('vi-VN') }}</span>
-                  </div>
-
-                  <!-- Phản hồi chính thức từ Chủ sân -->
                   <div
                     v-if="r.owner_reply"
-                    class="mt-3 rounded-xl border-l-4 border-[#96c421] bg-white p-3 shadow-2xs"
+                    class="mt-3 rounded-xl border-l-2 border-slate-900 bg-white p-3.5"
                   >
-                    <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-emerald-800">
-                      <span>Phản hồi từ Chủ cơ sở sân</span>
-                      <span v-if="r.owner_replied_at" class="text-[10px] font-medium text-slate-400">
+                    <div class="flex items-center justify-between gap-2 text-xs font-semibold text-slate-900">
+                      <span>Phản hồi từ Chủ sân</span>
+                      <span v-if="r.owner_replied_at" class="text-[11px] font-normal text-slate-400 tabular-nums">
                         {{ new Date(r.owner_replied_at).toLocaleDateString('vi-VN') }}
                       </span>
                     </div>
-                    <p class="mt-1 text-xs text-slate-700 font-medium leading-relaxed">
+                    <p class="mt-1 text-xs text-slate-600 leading-relaxed">
                       {{ r.owner_reply }}
                     </p>
                   </div>
 
-                  <!-- Form dành riêng cho Chủ sân sở hữu cơ sở này để trả lời đánh giá -->
-                  <div v-else-if="isVenueOwner" class="mt-3 pt-2.5 border-t border-slate-200/70 flex gap-2">
+                  <div v-else-if="isVenueOwner" class="mt-3 pt-3 border-t border-slate-200/60 flex gap-2">
                     <input
                       v-model="replyDrafts[r._id]"
                       type="text"
-                      placeholder="Nhập phản hồi công khai của Chủ sân tới khách hàng..."
-                      class="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-[#96c421] focus:outline-none"
+                      placeholder="Phản hồi nhận xét của khách hàng..."
+                      class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                     <button
                       type="button"
-                      class="rounded-xl bg-slate-950 hover:bg-[#BEEA4E] text-[#BEEA4E] hover:text-slate-950 px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer shrink-0"
+                      class="rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-xs font-semibold transition cursor-pointer shrink-0"
                       :disabled="replyingRatingId === r._id"
                       @click="submitOwnerReply(r)"
                     >
-                      {{ replyingRatingId === r._id ? 'Đang gửi...' : 'Phản hồi' }}
+                      {{ replyingRatingId === r._id ? 'Đang gửi...' : 'Gửi' }}
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div v-else class="py-8 text-center text-xs text-slate-500 font-medium">
-                Chưa có đánh giá nào cho sân này. Hãy là người đầu tiên trải nghiệm và chia sẻ nhận xét!
+              <div v-else class="py-10 text-center text-sm text-slate-400">
+                Hãy là người đầu tiên trải nghiệm sân và để lại nhận xét cho cộng đồng.
               </div>
             </section>
-
           </div>
 
-          <!-- RIGHT COLUMN: Sticky Interactive Booking Panel -->
+          <!-- RIGHT COLUMN: Sticky Booking Card -->
           <div class="lg:col-span-5">
-            <aside class="sticky top-20 rounded-3xl border-2 border-slate-900/10 bg-white p-6 sm:p-7 shadow-xl shadow-slate-200/80 relative overflow-hidden">
-              
-              <!-- Neon Top Accent Bar -->
-              <div class="absolute inset-x-0 top-0 h-2 bg-[#BEEA4E]"></div>
-
-              <!-- Header -->
+            <aside class="sticky top-20 rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_12px_40px_rgb(15,23,42,0.06)]">
+              <!-- Card Header -->
               <div class="flex items-center justify-between pb-4 border-b border-slate-100">
                 <div>
-                  <h3 class="font-display text-base font-extrabold uppercase text-slate-900">
-                    Đặt sân trực tuyến
+                  <h3 class="font-body text-lg font-bold tracking-tight text-slate-900">
+                    Đặt lịch trực tuyến
                   </h3>
-                  <p class="text-[11px] font-medium text-slate-500">Giữ chỗ tức thì theo thời gian thực</p>
+                  <p class="text-xs text-slate-500 mt-0.5">
+                    Bấm 1 ô để đặt 1 giờ · Bấm thêm ô liền kề để nối giờ
+                  </p>
                 </div>
-                <span class="rounded-full bg-[#F3FCE0] border border-slate-900/10 px-2.5 py-1 text-[11px] font-extrabold text-slate-900">
-                  {{ courts.length }} sân khả dụng
+                <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+                  {{ courts.length }} sân
                 </span>
               </div>
 
-              <!-- Step 1: Court Selection & Count -->
-              <div class="mt-5 space-y-4">
-                <div v-if="courts.length" class="grid grid-cols-2 gap-3">
-                  <!-- Booking Count -->
-                  <div>
-                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
-                      Số lượng sân
+              <div class="mt-5 space-y-5">
+                <!-- STEP 1: COURT SELECTOR -->
+                <div v-if="orderedCourts.length">
+                  <div class="flex items-center justify-between mb-2">
+                    <label class="text-xs font-semibold text-slate-700">
+                      Chọn sân con
                     </label>
-                    <select
-                      v-model.number="bookingCount"
-                      class="w-full rounded-xl border border-slate-300 bg-slate-50/80 px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#96c421] focus:bg-white focus:outline-none transition"
+                    <button
+                      v-if="orderedCourts.length > 1"
+                      type="button"
+                      class="text-xs font-semibold transition cursor-pointer px-2.5 py-1 rounded-lg"
+                      :class="
+                        multiCourtMode
+                          ? 'bg-slate-900 text-[#BEEA4E]'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      "
+                      @click="toggleMultiCourtMode"
                     >
-                      <option v-for="n in Math.max(1, courts.length)" :key="n" :value="n">
-                        {{ n }} sân
-                      </option>
-                    </select>
+                      {{ multiCourtMode ? '✓ Đang chọn nhiều sân' : '+ Chọn nhiều sân' }}
+                    </button>
                   </div>
 
-                  <!-- Starting Court Selector -->
-                  <div>
-                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
-                      Sân bắt đầu
-                    </label>
-                    <select
-                      v-model="selectedCourtId"
-                      class="w-full rounded-xl border border-slate-300 bg-slate-50/80 px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#96c421] focus:bg-white focus:outline-none transition"
+                  <div class="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-0.5">
+                    <button
+                      v-for="court in orderedCourts"
+                      :key="court._id"
+                      type="button"
+                      class="rounded-xl border p-3 text-left transition cursor-pointer flex flex-col justify-between"
+                      :class="
+                        selectedCourtIds.includes(court._id)
+                          ? 'border-slate-950 bg-[#F3FCE0]/60 ring-1 ring-slate-950'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      "
+                      @click="handleCourtSelect(court._id)"
                     >
-                      <option v-for="court in orderedCourts" :key="court._id" :value="court._id">
-                        {{ getCourtDisplayLabel(court) }}
-                      </option>
-                    </select>
+                      <div class="flex items-start justify-between gap-1">
+                        <strong class="text-xs font-bold text-slate-900 line-clamp-1">
+                          {{ court.name }}
+                        </strong>
+                        <font-awesome-icon
+                          v-if="selectedCourtIds.includes(court._id)"
+                          icon="fa-solid fa-circle-check"
+                          class="text-xs text-slate-900 shrink-0 mt-0.5"
+                        />
+                      </div>
+                      <div class="mt-1 flex items-center justify-between text-[11px] tabular-nums">
+                        <span class="text-slate-500">
+                          {{ sportLabels[court.sport_type] || court.sport_type }}
+                        </span>
+                        <span class="font-semibold text-slate-800">
+                          {{ formatShortVND(court.defaultPricePerHour || 0) }}/h
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+
+                  <!-- Peak Pricing Info -->
+                  <div
+                    v-if="primaryCourt?.pricingRules?.length"
+                    class="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 tabular-nums"
+                  >
+                    <span class="font-semibold text-slate-800">Khung giá {{ primaryCourt.name }}:</span>
+                    <span class="ml-1">Cơ bản {{ formatVND(primaryCourt.defaultPricePerHour || 0) }}/h</span>
+                    <span
+                      v-for="(r, idx) in primaryCourt.pricingRules"
+                      :key="idx"
+                      class="ml-1 text-slate-800 font-medium"
+                    >
+                      · {{ r.dayType === 'weekend' ? 'T7–CN' : 'T2–T6' }} ({{ r.startTime }}–{{ r.endTime }}) {{ formatVND(r.pricePerHour) }}/h
+                    </span>
                   </div>
                 </div>
 
-                <p v-if="courts.length" class="text-[11px] font-bold text-emerald-800 bg-[#F3FCE0]/70 p-2 rounded-xl border border-slate-900/10">
-                  Đã chọn: <strong>{{ selectedCourtRangeLabel }}</strong>
-                </p>
-
-                <!-- Step 2: Date Selector -->
+                <!-- STEP 2: DATE -->
                 <div>
-                  <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
-                    Chọn ngày chơi
-                  </label>
+                  <div class="flex items-center justify-between mb-2">
+                    <label class="text-xs font-semibold text-slate-700">
+                      Ngày chơi
+                    </label>
+                    <div class="flex items-center gap-1">
+                      <button
+                        type="button"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer"
+                        :class="
+                          selectedDate === todayGmt7
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        "
+                        @click="selectedDate = todayGmt7"
+                      >
+                        Hôm nay
+                      </button>
+                      <button
+                        type="button"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer"
+                        :class="
+                          selectedDate === tomorrowGmt7
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        "
+                        @click="selectedDate = tomorrowGmt7"
+                      >
+                        Ngày mai
+                      </button>
+                    </div>
+                  </div>
+
                   <input
                     v-model="selectedDate"
                     :min="minDate"
                     type="date"
-                    class="w-full rounded-xl border border-slate-300 bg-slate-50/80 px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:border-[#96c421] focus:bg-white focus:outline-none transition cursor-pointer"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs font-semibold text-slate-900 tabular-nums focus:border-slate-900 focus:bg-white focus:outline-none transition cursor-pointer"
                   />
-                  <p class="mt-1 text-[11px] font-medium text-slate-500 capitalize">
+                  <p class="mt-1 text-[11px] text-slate-500 capitalize">
                     {{ formattedDate }}
                   </p>
                 </div>
 
-                <!-- Step 3: Time Slot Grid -->
+                <!-- STEP 3: TIME SLOT MATRIX -->
                 <div>
-                  <div class="flex items-center justify-between mb-1.5">
-                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
-                      Chọn khung giờ
+                  <div class="flex items-center justify-between mb-2">
+                    <label class="text-xs font-semibold text-slate-700">
+                      Khung giờ trống
                     </label>
                     <button
                       v-if="rangeStart !== null"
                       type="button"
-                      class="text-[10px] font-extrabold uppercase text-rose-600 hover:underline cursor-pointer"
+                      class="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
                       @click="clearSelection"
                     >
-                      Xóa chọn
+                      Bỏ chọn
                     </button>
                   </div>
 
-                  <p class="text-[11px] text-slate-500 mb-2.5">
-                    Bấm giờ bắt đầu, sau đó bấm giờ kết thúc (tối thiểu 1h).
-                  </p>
+                  <div
+                    v-if="loadingAvailability"
+                    class="py-8 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-slate-200/80"
+                  >
+                    Đang tải lịch trống...
+                  </div>
 
-                  <!-- Hours Matrix -->
-                  <div class="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-56 overflow-y-auto p-1 bg-slate-50 rounded-2xl border border-slate-200">
+                  <div
+                    v-else
+                    class="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-64 overflow-y-auto p-1.5 bg-slate-50/80 rounded-2xl border border-slate-200/80"
+                  >
                     <button
                       v-for="hour in HOURS"
                       :key="hour"
                       type="button"
-                      class="py-2 text-[11px] font-extrabold rounded-xl transition border text-center cursor-pointer"
+                      class="px-1.5 py-2.5 rounded-xl transition border text-center flex flex-col items-center justify-center gap-0.5 tabular-nums cursor-pointer"
                       :class="{
-                        'bg-white border-slate-200 text-slate-800 hover:border-[#BEEA4E] hover:bg-[#F3FCE0] shadow-sm': slotState(hour) === 'free',
-                        'bg-[#BEEA4E] text-slate-950 font-black border-slate-900 shadow-md ring-2 ring-[#BEEA4E]/50': slotState(hour) === 'selected',
-                        'bg-slate-200 border-slate-200 text-slate-400 cursor-not-allowed line-through': slotState(hour) === 'booked',
-                        'bg-slate-100 border-transparent text-slate-300 cursor-not-allowed': slotState(hour) === 'past',
+                        'bg-white border-slate-200/90 text-slate-900 hover:border-slate-900':
+                          slotState(hour) === 'free',
+                        'bg-[#BEEA4E] text-slate-950 border-slate-950 shadow-xs':
+                          slotState(hour) === 'selected',
+                        'bg-slate-100 border-transparent text-slate-300 cursor-not-allowed line-through':
+                          slotState(hour) === 'booked',
+                        'bg-slate-100/60 border-transparent text-slate-300 cursor-not-allowed':
+                          slotState(hour) === 'past',
                       }"
                       :disabled="slotState(hour) === 'booked' || slotState(hour) === 'past'"
                       @click="handleSlotClick(hour)"
                     >
-                      {{ String(hour).padStart(2, '0') }}:00
+                      <span class="text-[11px] font-bold leading-none">
+                        {{ String(hour).padStart(2, '0') }}:00
+                      </span>
+                      <span
+                        class="text-[10px] leading-none mt-1"
+                        :class="{
+                          'text-slate-900 font-bold': slotState(hour) === 'selected',
+                          'text-amber-700 font-semibold': slotState(hour) === 'free' && isPeakHourSlot(hour),
+                          'text-slate-500 font-medium': slotState(hour) === 'free' && !isPeakHourSlot(hour),
+                          'text-slate-300': slotState(hour) === 'booked' || slotState(hour) === 'past',
+                        }"
+                      >
+                        <template v-if="slotState(hour) === 'booked'">Đã đặt</template>
+                        <template v-else-if="slotState(hour) === 'past'">Đã qua</template>
+                        <template v-else>{{ formatShortVND(getHourCellPrice(hour)) }}</template>
+                      </span>
                     </button>
-                  </div>
-
-                  <!-- Slot Legend -->
-                  <div class="mt-2.5 flex flex-wrap items-center gap-3 text-[10px] font-bold text-slate-500">
-                    <span class="flex items-center gap-1">
-                      <span class="h-2.5 w-2.5 rounded-sm bg-white border border-slate-300"></span>
-                      <span>Còn trống</span>
-                    </span>
-                    <span class="flex items-center gap-1">
-                      <span class="h-2.5 w-2.5 rounded-sm bg-[#BEEA4E] border border-slate-900"></span>
-                      <span>Đang chọn</span>
-                    </span>
-                    <span class="flex items-center gap-1">
-                      <span class="h-2.5 w-2.5 rounded-sm bg-slate-200"></span>
-                      <span>Đã đặt / Đã qua</span>
-                    </span>
                   </div>
                 </div>
 
-                <!-- Payment Method & Deposit Selection -->
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-extrabold uppercase text-slate-800">Hình thức thanh toán:</span>
-                    <span class="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">VNPay Sandbox</span>
+                <!-- STEP 4: EQUIPMENT RENTAL AT VENUE (OPTIONAL) -->
+                <div v-if="activeVenueEquipment.length" class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <label class="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5">
+                      <font-awesome-icon icon="fa-solid fa-bag-shopping" class="text-emerald-600 text-[11px]" />
+                      <span>Thuê dụng cụ tại sân</span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                      <span class="text-[11px] text-slate-400">
+                        {{ loadingEquipment ? 'Đang kiểm kho...' : hasCompleteSlot ? 'Tồn kho theo giờ chọn' : 'Tùy chọn đi kèm' }}
+                      </span>
+                      <button
+                        v-if="!isVenueOwner"
+                        type="button"
+                        class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                        @click="showStandaloneRentalModal = true"
+                      >
+                        Chỉ thuê dụng cụ?
+                      </button>
+                    </div>
                   </div>
 
-                  <!-- Radio Options -->
+                  <div class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5 tabular-nums">
+                    <div
+                      v-for="eq in displayEquipmentList"
+                      :key="eq._id"
+                      class="rounded-xl border px-3 py-2 flex items-center justify-between gap-2 transition"
+                      :class="
+                        getEquipmentQty(eq._id) > 0
+                          ? 'border-slate-900 bg-[#F3FCE0]/50'
+                          : 'border-slate-200 bg-white'
+                      "
+                    >
+                      <div class="min-w-0 flex-1">
+                        <strong class="block text-xs font-semibold text-slate-900 truncate">
+                          {{ eq.name }}
+                        </strong>
+                        <div class="flex items-center gap-2 text-[11px]">
+                          <span class="font-semibold text-emerald-700">
+                            {{ formatVND(eq.price_per_unit || 0) }}/{{ eq.unit || 'cái' }}{{ eq.pricing_type === 'per_hour' && eq.item_type !== 'consumable' ? '/giờ' : '' }}
+                          </span>
+                          <span
+                            :class="
+                              Number(eq.available_quantity ?? eq.total_quantity) > 0
+                                ? 'text-slate-400'
+                                : 'text-rose-600 font-semibold'
+                            "
+                          >
+                            ·
+                            {{
+                              Number(eq.available_quantity ?? eq.total_quantity) > 0
+                                ? `Còn ${eq.available_quantity ?? eq.total_quantity} ${eq.unit || ''}`
+                                : 'Hết kho ca này'
+                            }}
+                          </span>
+                        </div>
+                        <div
+                          v-if="getEquipmentQty(eq._id) > 0 && Array.isArray(eq.sizes) && eq.sizes.length"
+                          class="mt-1.5 flex items-center gap-1.5 flex-wrap"
+                        >
+                          <span class="text-[10px] font-semibold text-slate-600">Chọn cỡ:</span>
+                          <button
+                            v-for="sz in eq.sizes"
+                            :key="sz"
+                            type="button"
+                            class="rounded-md px-1.5 py-0.5 text-[10px] font-bold border transition cursor-pointer"
+                            :class="
+                              getEquipmentSize(eq) === sz
+                                ? 'border-slate-900 bg-slate-900 text-[#BEEA4E]'
+                                : 'border-slate-300 bg-white text-slate-700 hover:border-slate-500'
+                            "
+                            @click="setEquipmentSize(eq._id, sz)"
+                          >
+                            {{ sz }}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="inline-flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          class="h-7 w-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center text-[10px] cursor-pointer disabled:opacity-35"
+                          :disabled="getEquipmentQty(eq._id) <= 0"
+                          @click="adjustEquipmentQty(eq, -1)"
+                        >
+                          <font-awesome-icon icon="fa-solid fa-minus" />
+                        </button>
+                        <span class="w-5 text-center text-xs font-bold text-slate-900">
+                          {{ getEquipmentQty(eq._id) }}
+                        </span>
+                        <button
+                          type="button"
+                          class="h-7 w-7 rounded-lg border border-slate-900 bg-slate-900 hover:bg-slate-800 text-[#BEEA4E] flex items-center justify-center text-[10px] cursor-pointer disabled:opacity-35"
+                          :disabled="getEquipmentQty(eq._id) >= Number(eq.available_quantity ?? eq.total_quantity ?? 0)"
+                          @click="adjustEquipmentQty(eq, 1)"
+                        >
+                          <font-awesome-icon icon="fa-solid fa-plus" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- STEP 5: OPTIONAL NOTE -->
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Ghi chú đặt sân <span class="font-normal text-slate-400">(không bắt buộc)</span>
+                  </label>
+                  <input
+                    v-model="bookingNote"
+                    type="text"
+                    maxlength="300"
+                    placeholder="VD: Chuẩn bị thêm đá lạnh, mượn bảng điểm..."
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none transition"
+                  />
+                </div>
+
+                <!-- STEP 6: PAYMENT METHOD -->
+                <div class="space-y-2.5">
+                  <span class="block text-xs font-semibold text-slate-700">
+                    Phương thức thanh toán
+                  </span>
+
                   <div class="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      :class="[
-                        'p-2.5 rounded-xl border text-left transition flex flex-col justify-between cursor-pointer',
+                      class="p-3 rounded-xl border text-left transition cursor-pointer"
+                      :class="
                         selectedPaymentMethod === 'vnpay'
-                          ? 'border-emerald-500 bg-emerald-50/50 shadow-sm ring-2 ring-emerald-500/20'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      ]"
+                          ? 'border-slate-950 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
+                      "
                       @click="selectedPaymentMethod = 'vnpay'"
                     >
-                      <div class="flex items-center justify-between w-full mb-1">
-                        <span class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                          <i class="fa-solid fa-credit-card text-emerald-600"></i> Cọc VNPay
+                      <div class="flex items-center justify-between mb-0.5">
+                        <span class="text-xs font-bold inline-flex items-center gap-1.5">
+                          <font-awesome-icon
+                            icon="fa-solid fa-credit-card"
+                            :class="selectedPaymentMethod === 'vnpay' ? 'text-[#BEEA4E]' : 'text-slate-500'"
+                          />
+                          <span>Cọc VNPay</span>
                         </span>
-                        <span v-if="selectedPaymentMethod === 'vnpay'" class="h-2 w-2 rounded-full bg-emerald-500"></span>
                       </div>
-                      <span class="text-[10px] text-slate-500 font-medium">Giữ chỗ tức thì qua thẻ/QR</span>
+                      <span
+                        class="text-[11px] block"
+                        :class="selectedPaymentMethod === 'vnpay' ? 'text-slate-300' : 'text-slate-500'"
+                      >
+                        Giữ sân qua QR / Thẻ
+                      </span>
                     </button>
 
                     <button
                       type="button"
-                      :class="[
-                        'p-2.5 rounded-xl border text-left transition flex flex-col justify-between cursor-pointer',
+                      class="p-3 rounded-xl border text-left transition cursor-pointer"
+                      :class="
                         selectedPaymentMethod === 'cash'
-                          ? 'border-slate-900 bg-slate-100 shadow-sm ring-2 ring-slate-900/10'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      ]"
+                          ? 'border-slate-950 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
+                      "
                       @click="selectedPaymentMethod = 'cash'"
                     >
-                      <div class="flex items-center justify-between w-full mb-1">
-                        <span class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                          <i class="fa-solid fa-money-bill text-slate-600"></i> Tiền mặt
+                      <div class="flex items-center justify-between mb-0.5">
+                        <span class="text-xs font-bold inline-flex items-center gap-1.5">
+                          <font-awesome-icon
+                            icon="fa-solid fa-money-bill"
+                            :class="selectedPaymentMethod === 'cash' ? 'text-[#BEEA4E]' : 'text-slate-500'"
+                          />
+                          <span>Tại sân</span>
                         </span>
-                        <span v-if="selectedPaymentMethod === 'cash'" class="h-2 w-2 rounded-full bg-slate-900"></span>
                       </div>
-                      <span class="text-[10px] text-slate-500 font-medium">Thanh toán 100% tại sân</span>
+                      <span
+                        class="text-[11px] block"
+                        :class="selectedPaymentMethod === 'cash' ? 'text-slate-300' : 'text-slate-500'"
+                      >
+                        Thanh toán khi nhận sân
+                      </span>
                     </button>
                   </div>
 
-                  <!-- Deposit Rate Selection (when VNPay is chosen) -->
-                  <div v-if="selectedPaymentMethod === 'vnpay'" class="pt-2 border-t border-slate-200 space-y-2">
-                    <span class="text-[11px] font-bold text-slate-700 block">Chọn mức cọc trước:</span>
-                    <div class="grid grid-cols-3 gap-1.5">
-                      <button
-                        type="button"
-                        :class="[
-                          'py-1.5 px-2 rounded-lg text-xs font-bold transition text-center cursor-pointer border',
-                          depositRate === 0.3
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                        ]"
-                        @click="depositRate = 0.3"
-                      >
-                        Cọc 30%
-                      </button>
-                      <button
-                        type="button"
-                        :class="[
-                          'py-1.5 px-2 rounded-lg text-xs font-bold transition text-center cursor-pointer border',
-                          depositRate === 0.5
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                        ]"
-                        @click="depositRate = 0.5"
-                      >
-                        Cọc 50%
-                      </button>
-                      <button
-                        type="button"
-                        :class="[
-                          'py-1.5 px-2 rounded-lg text-xs font-bold transition text-center cursor-pointer border',
-                          depositRate === 1.0
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                        ]"
-                        @click="depositRate = 1.0"
-                      >
-                        Cọc 100%
-                      </button>
-                    </div>
+                  <!-- Deposit Rate Pills -->
+                  <div v-if="selectedPaymentMethod === 'vnpay'" class="grid grid-cols-3 gap-1.5 pt-1">
+                    <button
+                      v-for="rateOpt in [
+                        { val: 0.3, label: 'Cọc 30%' },
+                        { val: 0.5, label: 'Cọc 50%' },
+                        { val: 1.0, label: 'Trả đủ 100%' },
+                      ]"
+                      :key="rateOpt.val"
+                      type="button"
+                      class="py-1.5 px-2 rounded-lg text-xs font-semibold transition text-center cursor-pointer border tabular-nums"
+                      :class="
+                        depositRate === rateOpt.val
+                          ? 'bg-[#BEEA4E] text-slate-950 border-slate-950 font-bold'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      "
+                      @click="depositRate = rateOpt.val"
+                    >
+                      {{ rateOpt.label }}
+                    </button>
                   </div>
                 </div>
 
-                <!-- Price & Summary Row -->
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
-                  <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
-                    <span>Khung giờ:</span>
-                    <span v-if="hasCompleteSlot" class="font-extrabold text-slate-900 font-mono">
-                      {{ String(rangeStart).padStart(2, '0') }}:00 → {{ String(rangeEnd).padStart(2, '0') }}:00 ({{ bookingDuration }}h)
+                <!-- ORDER SUMMARY -->
+                <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2 tabular-nums">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Sân chọn</span>
+                    <strong class="text-slate-900 font-semibold text-right truncate max-w-[210px]">
+                      {{ selectedCourtsSummary }}
+                    </strong>
+                  </div>
+
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Khung giờ</span>
+                    <span v-if="hasCompleteSlot" class="font-semibold text-slate-900">
+                      {{ String(rangeStart).padStart(2, '0') }}:00 – {{ String(rangeEnd).padStart(2, '0') }}:00 ({{ bookingDuration }} giờ)
                     </span>
-                    <span v-else class="text-slate-400">Chưa chọn đủ</span>
+                    <span v-else class="text-slate-400">Chưa chọn giờ</span>
                   </div>
 
-                  <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
-                    <span>Số lượng sân:</span>
-                    <span class="font-bold text-slate-900">{{ bookingCount }} sân ({{ selectedCourtRangeLabel }})</span>
+                  <div v-if="equipmentTotal > 0" class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Tiền sân</span>
+                    <span class="font-semibold text-slate-800">{{ formatVND(courtSubtotal) }}</span>
                   </div>
 
-                  <div v-if="bookingCount > 1" class="flex items-center justify-between text-xs font-semibold text-slate-600">
-                    <span>Đơn giá 1 sân ({{ bookingDuration }}h):</span>
-                    <span class="font-bold text-slate-700">{{ formatVND(singleCourtTotal) }} / sân</span>
+                  <div v-if="equipmentTotal > 0" class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Dụng cụ thuê kèm</span>
+                    <span class="font-semibold text-emerald-700">+ {{ formatVND(equipmentTotal) }}</span>
                   </div>
 
-                  <div class="pt-2 border-t border-slate-200 flex items-center justify-between">
-                    <div>
-                      <span class="text-xs font-extrabold uppercase text-slate-700 block">Tổng tiền sân:</span>
-                      <span v-if="hasCompleteSlot && bookingCount > 1" class="text-[10px] text-slate-500 font-medium">
-                        ({{ bookingCount }} sân × {{ formatVND(singleCourtTotal) }})
-                      </span>
-                    </div>
-                    <strong class="font-display text-base font-black text-slate-900">
+                  <div class="pt-2.5 border-t border-slate-200/80 flex items-center justify-between">
+                    <span class="text-xs font-semibold text-slate-700">Tổng cộng</span>
+                    <strong class="text-lg font-bold text-slate-950">
                       {{ formatVND(estimatedTotal) }}
                     </strong>
                   </div>
 
-                  <!-- VNPay Deposit Breakdown -->
-                  <div v-if="selectedPaymentMethod === 'vnpay' && hasCompleteSlot" class="pt-2 border-t border-slate-200 space-y-1.5 bg-emerald-500/5 -mx-4 px-4 py-2 rounded-xl">
-                    <div class="flex items-center justify-between text-xs">
-                      <span class="font-bold text-emerald-800">Cọc online VNPay ({{ Math.round(depositRate * 100) }}%):</span>
-                      <span class="font-extrabold text-sm text-emerald-700">{{ formatVND(depositAmount) }}</span>
+                  <div
+                    v-if="selectedPaymentMethod === 'vnpay' && hasCompleteSlot"
+                    class="pt-2 border-t border-slate-200/70 space-y-1 text-xs"
+                  >
+                    <div class="flex items-center justify-between">
+                      <span class="text-slate-600">Thanh toán cọc ngay ({{ Math.round(depositRate * 100) }}%)</span>
+                      <strong class="text-sm font-bold text-emerald-700">{{ formatVND(depositAmount) }}</strong>
                     </div>
-                    <div v-if="remainingAmount > 0" class="flex items-center justify-between text-[11px] text-slate-600">
-                      <span>Còn lại thanh toán tại sân:</span>
-                      <span class="font-bold text-slate-800">{{ formatVND(remainingAmount) }}</span>
+                    <div v-if="remainingAmount > 0" class="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>Còn lại trả tại sân</span>
+                      <span class="font-semibold text-slate-700">{{ formatVND(remainingAmount) }}</span>
                     </div>
                   </div>
                 </div>
 
-                <!-- Feedback Notifications -->
-                <div v-if="errorMsg" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-800 flex items-center gap-2">
-                  <font-awesome-icon icon="fa-solid fa-triangle-exclamation" class="text-rose-600" />
+                <!-- Feedback Messages -->
+                <div
+                  v-if="errorMsg"
+                  class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800 flex items-start gap-2"
+                >
+                  <font-awesome-icon icon="fa-solid fa-triangle-exclamation" class="text-rose-600 mt-0.5 shrink-0" />
                   <span>{{ errorMsg }}</span>
                 </div>
 
-                <div v-if="successMsg" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800 flex items-center gap-2">
-                  <font-awesome-icon icon="fa-solid fa-check" class="text-emerald-600" />
-                  <span>{{ successMsg }}</span>
+                <div
+                  v-if="successMsg"
+                  class="rounded-2xl border border-emerald-300 bg-emerald-50/90 p-3.5 text-xs text-emerald-950 space-y-2.5"
+                >
+                  <div class="flex items-start gap-2 font-semibold">
+                    <font-awesome-icon icon="fa-solid fa-circle-check" class="text-emerald-600 mt-0.5 shrink-0" />
+                    <span>{{ successMsg }}</span>
+                  </div>
+                  <div v-if="lastBookedInfo?.bookingId" class="flex flex-wrap gap-2 pt-1">
+                    <RouterLink
+                      :to="{ path: '/community', query: { 'from-booking': lastBookedInfo.bookingId } }"
+                      class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-[#BEEA4E] px-3 py-2 text-[11px] font-bold transition"
+                    >
+                      <font-awesome-icon icon="fa-solid fa-user-plus" />
+                      <span>Tìm đồng đội ngay (1-Chạm)</span>
+                    </RouterLink>
+                    <RouterLink
+                      to="/my-bookings"
+                      class="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-100/50 text-emerald-900 px-3 py-2 text-[11px] font-semibold transition"
+                    >
+                      <span>Xem lịch đã đặt</span>
+                    </RouterLink>
+                  </div>
                 </div>
 
-                <!-- Submit Button -->
+                <!-- Primary CTA -->
                 <button
                   type="button"
-                  class="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#BEEA4E] hover:bg-[#b0df3c] py-3.5 px-5 font-display text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#BEEA4E] hover:bg-[#b5e242] active:scale-[0.99] py-3.5 px-5 text-sm font-bold text-slate-950 shadow-xs border border-slate-950/10 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
                   :disabled="submitting || !courts.length || isVenueOwner"
                   @click="handleBooking"
                 >
-                  <span v-if="submitting">Đang xử lý đặt sân...</span>
-                  <span v-else-if="isVenueOwner">Bạn là chủ của cơ sở này</span>
-                  <span v-else-if="!auth.isAuthenticated">Đăng nhập để đặt sân ngay →</span>
+                  <span v-if="submitting">Đang giữ lịch sân...</span>
+                  <span v-else-if="isVenueOwner">Bạn là Chủ cơ sở sân này</span>
+                  <span v-else-if="!auth.isAuthenticated">Đăng nhập để đặt sân</span>
                   <span v-else-if="selectedPaymentMethod === 'vnpay' && hasCompleteSlot">
-                    Thanh toán cọc {{ formatVND(depositAmount) }} qua VNPay →
+                    Đặt sân &amp; Cọc {{ formatVND(depositAmount) }}
                   </span>
-                  <span v-else>Xác nhận đặt sân ngay →</span>
+                  <span v-else>Xác nhận đặt sân</span>
                 </button>
-
-                <p v-if="!hasCompleteSlot && !isVenueOwner" class="text-center text-[11px] text-slate-400 font-medium">
-                  Vui lòng chọn khung giờ trống ở bảng trên để hoàn tất đặt sân.
-                </p>
-
               </div>
             </aside>
           </div>
-
         </div>
       </main>
-
     </div>
 
     <!-- Rating Modal -->
     <Teleport to="body">
-      <div v-if="showRatingModal" class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4" @click.self="closeRatingModal">
-        <div class="w-full max-w-md max-h-[90vh] flex flex-col rounded-3xl border-2 border-slate-900/10 bg-white shadow-2xl relative overflow-hidden">
-          
-          <!-- Fixed Modal Header -->
+      <div
+        v-if="showRatingModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+        @click.self="closeRatingModal"
+      >
+        <div class="w-full max-w-md max-h-[90dvh] flex flex-col rounded-3xl border border-slate-200 bg-white shadow-2xl overflow-hidden font-body">
           <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white shrink-0">
-            <div class="flex items-center gap-2">
-              <div class="h-8 w-8 rounded-xl bg-[#F3FCE0] text-slate-900 border border-slate-900/10 flex items-center justify-center">
-                <font-awesome-icon icon="fa-solid fa-star" class="text-xs text-amber-500" />
-              </div>
-              <h3 class="font-display text-base font-extrabold uppercase text-slate-900">
-                Đánh giá cơ sở sân
-              </h3>
-            </div>
-            <button type="button" class="text-slate-400 hover:text-slate-950 text-sm cursor-pointer p-1.5 rounded-xl hover:bg-slate-100 transition" @click="closeRatingModal">
+            <h3 class="font-body text-base font-bold text-slate-900">
+              Đánh giá trải nghiệm tại sân
+            </h3>
+            <button
+              type="button"
+              class="text-slate-400 hover:text-slate-900 text-sm cursor-pointer p-1.5 rounded-xl hover:bg-slate-100 transition"
+              @click="closeRatingModal"
+            >
               <font-awesome-icon icon="fa-solid fa-xmark" />
             </button>
           </div>
 
-          <!-- Scrollable Modal Body -->
           <div class="overflow-y-auto flex-1 p-6 space-y-4">
-            <p class="text-xs text-slate-600 font-medium leading-relaxed">
-              Chia sẻ trải nghiệm thực tế của bạn tại <strong>{{ venue?.name }}</strong> để giúp cộng đồng người chơi thể thao có thêm thông tin tham khảo.
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Chia sẻ nhận xét thực tế của bạn tại <strong class="text-slate-800">{{ venue?.name }}</strong>.
             </p>
 
-            <!-- Star rating selector with labels -->
             <div>
-              <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
-                Mức độ hài lòng của bạn
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+                Mức độ hài lòng
               </label>
-              <div class="flex items-center gap-1.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <button
                   v-for="star in 5"
                   :key="star"
                   type="button"
-                  class="p-1.5 text-2xl transition cursor-pointer hover:scale-110"
+                  class="p-1 text-2xl transition cursor-pointer hover:scale-110"
                   :class="star <= ratingForm.score ? 'text-amber-500' : 'text-slate-200 hover:text-amber-300'"
                   @click="ratingForm.score = star"
                 >
                   <font-awesome-icon icon="fa-solid fa-star" />
                 </button>
-                <span class="text-xs font-bold text-slate-800 ml-2 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
-                  {{ ratingForm.score === 5 ? '5 sao - Rất tuyệt vời' : ratingForm.score === 4 ? '4 sao - Hài lòng / Tốt' : ratingForm.score === 3 ? '3 sao - Bình thường' : ratingForm.score === 2 ? '2 sao - Chưa hài lòng' : '1 sao - Rất tệ' }}
+                <span class="text-xs font-semibold text-slate-700 ml-2">
+                  {{
+                    ratingForm.score === 5
+                      ? 'Rất tuyệt vời'
+                      : ratingForm.score === 4
+                        ? 'Hài lòng'
+                        : ratingForm.score === 3
+                          ? 'Bình thường'
+                          : ratingForm.score === 2
+                            ? 'Chưa tốt'
+                            : 'Cần cải thiện'
+                  }}
                 </span>
               </div>
             </div>
 
-            <!-- Comment textarea -->
             <div>
-              <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
-                Nhận xét chi tiết (tùy chọn)
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+                Nhận xét chi tiết
               </label>
               <textarea
                 v-model="ratingForm.comment"
                 rows="3"
-                class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#96c421] focus:bg-white focus:outline-none transition"
-                placeholder="Mặt sân chất lượng ra sao? Hệ thống chiếu sáng, dịch vụ và nhân viên thế nào?..."
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none transition"
+                placeholder="Mặt sân, ánh sáng, thái độ phục vụ tại cơ sở..."
               ></textarea>
             </div>
           </div>
 
-          <!-- Fixed Modal Footer -->
-          <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50 shrink-0">
+          <div class="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-slate-100 bg-slate-50 shrink-0">
             <button
               type="button"
-              class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               :disabled="submittingRating"
               @click="closeRatingModal"
             >
@@ -1217,26 +1769,23 @@ watch([selectedCourtId, selectedDate, bookingCount], fetchAvailability)
             </button>
             <button
               type="button"
-              class="rounded-xl bg-[#BEEA4E] hover:bg-[#b0df3c] px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition cursor-pointer"
+              class="rounded-xl bg-slate-900 hover:bg-slate-800 px-5 py-2 text-xs font-semibold text-white transition cursor-pointer"
               :disabled="submittingRating"
               @click="submitRating"
             >
               {{ submittingRating ? 'Đang gửi...' : 'Gửi đánh giá' }}
             </button>
           </div>
-
         </div>
       </div>
     </Teleport>
 
-    <!-- Modal xem thông tin người dùng / người đánh giá -->
-    <UserProfileModal
-      v-model="showProfileModal"
-      :user-id="activeProfileUserId"
+    <UserProfileModal v-model="showProfileModal" :user-id="activeProfileUserId" />
+    <StandaloneEquipmentRentalModal
+      v-model="showStandaloneRentalModal"
+      :venue="venue"
+      :courts="orderedCourts"
+      @created="fetchEquipmentAvailability"
     />
-
   </div>
 </template>
-
-
-
