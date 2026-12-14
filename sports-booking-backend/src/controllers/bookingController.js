@@ -234,6 +234,7 @@ const getOwnerRevenueReport = async (req, res, next) => {
       startDate: req.query.startDate,
       endDate: req.query.endDate,
       venueId: req.query.venueId,
+      comparisonMode: req.query.comparisonMode,
     });
     res.status(200).json({ success: true, data: report });
   } catch (err) {

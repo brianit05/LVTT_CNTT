@@ -38,6 +38,7 @@ const courts = ref([])
 const selectedCourtIds = ref([])
 const multiCourtMode = ref(false)
 const activeImageIndex = ref(0)
+const isLightboxOpen = ref(false)
 
 const queryDateParam = String(route.query?.date || '').trim()
 const initialSelectedDate =
@@ -125,11 +126,12 @@ const selectedCourts = computed(() =>
 
 const primaryCourt = computed(() => selectedCourts.value[0] || orderedCourts.value[0] || null)
 
+const DEFAULT_VENUE_IMAGE =
+  'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1400&q=85'
+
 const venueImages = computed(() => {
-  const list = venue.value?.images || []
-  return list.length
-    ? list
-    : ['https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=80']
+  const list = (venue.value?.images || []).filter(Boolean)
+  return list.length ? list : [DEFAULT_VENUE_IMAGE]
 })
 
 const activeHeroImage = computed(
@@ -143,6 +145,17 @@ const secondaryImages = computed(() => {
     .filter((item) => item.idx !== activeImageIndex.value)
     .slice(0, 2)
 })
+
+function openLightbox(idx = activeImageIndex.value) {
+  activeImageIndex.value = idx
+  isLightboxOpen.value = true
+}
+
+function onGalleryImageError(event) {
+  if (event?.target && event.target.src !== DEFAULT_VENUE_IMAGE) {
+    event.target.src = DEFAULT_VENUE_IMAGE
+  }
+}
 
 function prevImage() {
   if (venueImages.value.length <= 1) return
@@ -835,57 +848,80 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
             </div>
           </div>
 
-          <!-- Row 3: Bento Photo Showcase (Double-Bezel Frame) -->
-          <div class="rounded-[1.75rem] bg-slate-100/80 p-1.5 ring-1 ring-slate-900/5">
+          <!-- Row 3: Bento Photo Showcase (Balanced Proportions & Lightbox) -->
+          <div class="rounded-[1.75rem] bg-white p-2 shadow-[0_8px_30px_rgb(15,23,42,0.05)] ring-1 ring-slate-200/80">
             <!-- Multi-Image Asymmetric Bento -->
             <div
               v-if="secondaryImages.length > 0"
-              class="grid grid-cols-1 md:grid-cols-12 gap-2 h-[260px] sm:h-[360px] rounded-[1.35rem] overflow-hidden"
+              class="grid grid-cols-1 md:grid-cols-12 gap-2.5 h-[280px] sm:h-[380px] lg:h-[460px] rounded-[1.35rem] overflow-hidden"
             >
               <!-- Main Showcase Image -->
-              <div class="md:col-span-8 relative h-full bg-slate-900 overflow-hidden group">
+              <div class="md:col-span-8 relative h-full bg-slate-200 overflow-hidden group">
                 <img
                   :src="activeHeroImage"
                   :alt="venue.name"
-                  class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+                  class="h-full w-full object-cover object-center transition duration-500 group-hover:scale-[1.02] cursor-zoom-in"
+                  @click="openLightbox(activeImageIndex)"
+                  @error="onGalleryImageError"
                 />
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/50 via-slate-950/15 to-transparent"></div>
                 <button
                   type="button"
-                  class="absolute left-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
-                  @click="prevImage"
+                  aria-label="Ảnh trước"
+                  class="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-white/95 hover:bg-white text-slate-900 shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                  @click.stop="prevImage"
                 >
                   <font-awesome-icon icon="fa-solid fa-chevron-left" class="text-xs" />
                 </button>
                 <button
                   type="button"
-                  class="absolute right-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
-                  @click="nextImage"
+                  aria-label="Ảnh tiếp theo"
+                  class="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-white/95 hover:bg-white text-slate-900 shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                  @click.stop="nextImage"
                 >
                   <font-awesome-icon icon="fa-solid fa-chevron-right" class="text-xs" />
                 </button>
-                <span class="absolute bottom-3 right-3 rounded-full bg-slate-950/75 px-3 py-1 text-xs font-medium text-white tabular-nums backdrop-blur-xs">
-                  {{ activeImageIndex + 1 }} / {{ venueImages.length }}
-                </span>
+                <div class="absolute bottom-3.5 right-3.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-full bg-white/95 hover:bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm backdrop-blur-sm transition cursor-pointer"
+                    @click.stop="openLightbox(activeImageIndex)"
+                  >
+                    <font-awesome-icon icon="fa-solid fa-expand" class="text-[11px]" />
+                    <span>Xem ảnh lớn</span>
+                  </button>
+                  <span class="rounded-full bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-white tabular-nums backdrop-blur-sm">
+                    {{ activeImageIndex + 1 }} / {{ venueImages.length }}
+                  </span>
+                </div>
               </div>
 
               <!-- Side Stacked Photos -->
               <div
-                class="hidden md:grid md:col-span-4 gap-2 h-full"
+                class="hidden md:grid md:col-span-4 gap-2.5 h-full"
                 :class="secondaryImages.length > 1 ? 'grid-rows-2' : 'grid-rows-1'"
               >
                 <button
-                  v-for="sec in secondaryImages"
+                  v-for="(sec, sIdx) in secondaryImages"
                   :key="sec.idx"
                   type="button"
-                  class="relative h-full w-full overflow-hidden bg-slate-900 group cursor-pointer"
+                  class="relative h-full w-full overflow-hidden bg-slate-200 group cursor-pointer"
                   @click="activeImageIndex = sec.idx"
                 >
                   <img
                     :src="sec.url"
                     :alt="`${venue.name} ảnh ${sec.idx + 1}`"
-                    class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    class="h-full w-full object-cover object-center transition duration-500 group-hover:scale-105"
+                    @error="onGalleryImageError"
                   />
                   <div class="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/15 transition"></div>
+                  <div
+                    v-if="sIdx === secondaryImages.length - 1 && venueImages.length > 3"
+                    class="absolute inset-0 bg-slate-950/45 flex items-center justify-center text-white text-sm font-bold tracking-tight"
+                    @click.stop="openLightbox(sec.idx)"
+                  >
+                    +{{ venueImages.length - 3 }} ảnh khác
+                  </div>
                 </button>
               </div>
             </div>
@@ -893,13 +929,24 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
             <!-- Single Image Wide Frame -->
             <div
               v-else
-              class="relative h-[240px] sm:h-[340px] w-full overflow-hidden rounded-[1.35rem] bg-slate-900"
+              class="relative h-[280px] sm:h-[380px] lg:h-[440px] w-full overflow-hidden rounded-[1.35rem] bg-slate-200 group"
             >
               <img
                 :src="activeHeroImage"
                 :alt="venue.name"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-cover object-center transition duration-500 group-hover:scale-[1.01] cursor-zoom-in"
+                @click="openLightbox(0)"
+                @error="onGalleryImageError"
               />
+              <div class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/40 to-transparent"></div>
+              <button
+                type="button"
+                class="absolute bottom-3.5 right-3.5 inline-flex items-center gap-1.5 rounded-full bg-white/95 hover:bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm backdrop-blur-sm transition cursor-pointer"
+                @click.stop="openLightbox(0)"
+              >
+                <font-awesome-icon icon="fa-solid fa-expand" class="text-[11px]" />
+                <span>Xem ảnh đầy đủ</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1787,5 +1834,70 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
       :courts="orderedCourts"
       @created="fetchEquipmentAvailability"
     />
+
+    <!-- Fullscreen Image Lightbox (Uncropped Clear View) -->
+    <Teleport to="body">
+      <div
+        v-if="isLightboxOpen"
+        class="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-sm p-4 sm:p-6"
+        @click.self="isLightboxOpen = false"
+      >
+        <div class="flex items-center justify-between text-white pb-3">
+          <div class="text-sm font-semibold truncate pr-4">
+            {{ venue?.name }} — Ảnh {{ activeImageIndex + 1 }} / {{ venueImages.length }}
+          </div>
+          <button
+            type="button"
+            class="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+            @click="isLightboxOpen = false"
+          >
+            <font-awesome-icon icon="fa-solid fa-xmark" />
+          </button>
+        </div>
+
+        <div class="relative flex-1 flex items-center justify-center min-h-0">
+          <button
+            v-if="venueImages.length > 1"
+            type="button"
+            class="absolute left-2 sm:left-4 h-11 w-11 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition cursor-pointer"
+            @click="prevImage"
+          >
+            <font-awesome-icon icon="fa-solid fa-chevron-left" />
+          </button>
+
+          <img
+            :src="activeHeroImage"
+            :alt="`${venue?.name} ảnh ${activeImageIndex + 1}`"
+            class="max-h-[76vh] max-w-full rounded-xl object-contain shadow-2xl"
+            @error="onGalleryImageError"
+          />
+
+          <button
+            v-if="venueImages.length > 1"
+            type="button"
+            class="absolute right-2 sm:right-4 h-11 w-11 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition cursor-pointer"
+            @click="nextImage"
+          >
+            <font-awesome-icon icon="fa-solid fa-chevron-right" />
+          </button>
+        </div>
+
+        <div
+          v-if="venueImages.length > 1"
+          class="flex items-center justify-center gap-2 pt-4 overflow-x-auto"
+        >
+          <button
+            v-for="(url, idx) in venueImages"
+            :key="idx"
+            type="button"
+            class="h-14 w-20 shrink-0 rounded-lg overflow-hidden border-2 transition cursor-pointer"
+            :class="idx === activeImageIndex ? 'border-emerald-400 opacity-100' : 'border-transparent opacity-55 hover:opacity-90'"
+            @click="activeImageIndex = idx"
+          >
+            <img :src="url" class="h-full w-full object-cover" @error="onGalleryImageError" />
+          </button>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

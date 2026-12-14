@@ -1,7 +1,7 @@
 ﻿# 📚 TỪ ĐIỂN DỮ LIỆU CƠ SỞ DỮ LIỆU (DATABASE DATA DICTIONARY)
 ## Luận văn Tốt nghiệp CNTT: Nền tảng Đặt sân Thể thao & Kết nối Cộng đồng PlayNEX
 
-Tài liệu này đặc tả đầy đủ **17 Collections** trong cơ sở dữ liệu MongoDB của hệ thống PlayNEX, đối chiếu chính xác 100% với tầng Mongoose ODM (`sports-booking-backend/src/models/`).
+Tài liệu này đặc tả đầy đủ **18 Collections** trong cơ sở dữ liệu MongoDB của hệ thống PlayNEX, đối chiếu chính xác 100% với tầng Mongoose ODM (`sports-booking-backend/src/models/`).
 
 ---
 
@@ -334,4 +334,18 @@ Tài liệu này đặc tả đầy đủ **17 Collections** trong cơ sở dữ
 | `status` | `String (Enum)` | Có | Vòng đời 5 trạng thái: `'reserved'`, `'handed_over'`, `'returned'`, `'damaged'`, `'cancelled'` (`index: true`) |
 | `handed_over_at` / `returned_at` | `Date` | Không | Dấu thời gian bàn giao thiết bị và thu hồi cuối ca |
 | `handover_note` / `return_note` / `cancel_reason` | `String` | Không | Ghi chú nghiệp vụ bàn giao, thu hồi hoặc lý do hủy phiếu |
+| `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |
+
+---
+
+### 18. Collection `aiconversations` (`AiConversation.js` — Lưu trữ & Đồng bộ Phiên Hội Thoại Trợ Lý AI Agent)
+| Tên trường | Kiểu dữ liệu | Bắt buộc | Mô tả & Ràng buộc |
+| :--- | :--- | :---: | :--- |
+| `_id` | `ObjectId` | Có | Khóa chính định danh phiên hội thoại AI |
+| `user_id` | `ObjectId (Ref: User)` | Không | Tài khoản người dùng sở hữu phiên chat (`null` đối với khách vãng lai; **Compound Index** `{ user_id: 1, is_active: 1, last_message_at: -1 }`) |
+| `guest_session_id` | `String` | Không | Mã phiên trình duyệt ẩn danh cho khách chưa đăng nhập (**Compound Index** `{ guest_session_id: 1, is_active: 1, last_message_at: -1 }`, tự động gộp lên `user_id` khi khách đăng nhập) |
+| `title` | `String` | Có | Tiêu đề tóm tắt tự động trích từ câu hỏi đầu tiên của phiên (tối đa 120 ký tự) |
+| `is_active` | `Boolean` | Có | Phiên hội thoại hiện hành (`true`) hay đã lưu trữ vào lịch sử (`false`, `index: true`) |
+| `messages` | `Array<AiMessage>` | Không | Lịch sử tối đa 100 tin nhắn gần nhất mỗi phiên (`$slice: -100`): `{ role: 'user'\|'assistant', content, provider, model, toolCalls[], suggestedVenues[], suggestedPosts[], created_at }` |
+| `last_message_at` | `Date` | Có | Thời điểm phát sinh tin nhắn gần nhất phục vụ sắp xếp lịch sử (`index: true`) |
 | `createdAt` / `updatedAt` | `Date` | Có | Dấu thời gian tự động |

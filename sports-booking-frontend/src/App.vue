@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="toastMessage || toastStore.message"
-        class="fixed left-0 right-0 top-20 z-50 flex justify-center px-4 pointer-events-none"
+        class="fixed left-0 right-0 top-20 z-[10050] flex justify-center px-4 pointer-events-none"
       >
         <div
           class="pointer-events-auto flex max-w-xl items-center gap-3.5 rounded-2xl p-4 text-xs shadow-2xl backdrop-blur-2xl transition-all duration-300 transform scale-100"

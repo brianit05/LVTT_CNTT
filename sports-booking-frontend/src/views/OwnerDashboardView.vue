@@ -90,17 +90,32 @@ const totalPendingCount = computed(() =>
 
 const selectedVenueStats = computed(() => {
   const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
-  const sevenDaysAgoMs = Date.now() - 7 * 86400000
+  const todayEndMs = new Date(`${todayStr}T23:59:59.999+07:00`).getTime()
+  const sevenDaysStartMs = new Date(`${todayStr}T00:00:00.000+07:00`).getTime() - 6 * 86400000
   let todayBookings = 0
   let weekRevenue = 0
+  const seenTodayGroups = new Set()
 
   for (const b of bookings.value || []) {
-    if (b.status === 'cancelled') continue
+    if (b.status === 'cancelled' || b.dispute_status === 'refunded') continue
+    const startDate = new Date(b.start_time)
+    const startMs = startDate.getTime()
     const bDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
-      new Date(b.start_time)
+      startDate
     )
-    if (bDateStr === todayStr) todayBookings += 1
-    if (new Date(b.start_time).getTime() >= sevenDaysAgoMs) {
+    if (bDateStr === todayStr) {
+      if (b.group_id) {
+        const gid = String(b.group_id)
+        if (!seenTodayGroups.has(gid)) {
+          seenTodayGroups.add(gid)
+          todayBookings += 1
+        }
+      } else {
+        todayBookings += 1
+      }
+    }
+    const isRevenueRecognized = b.status === 'confirmed' || b.status === 'completed'
+    if (isRevenueRecognized && startMs >= sevenDaysStartMs && startMs <= todayEndMs) {
       weekRevenue += Number(b.total_price || 0)
     }
   }
@@ -154,7 +169,7 @@ async function fetchUnansweredReviewsBadge() {
   }
 }
 
-async function fetchRevenueReport(params = { period: 'this_month' }) {
+async function fetchRevenueReport(params = { period: 'this_month', comparisonMode: 'same_pace' }) {
   try {
     const { data } = await api.get('/bookings/owner/revenue-report', { params })
     if (data?.data) revenueReport.value = data.data
