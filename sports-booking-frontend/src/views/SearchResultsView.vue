@@ -12,19 +12,16 @@ const route = useRoute()
 const router = useRouter()
 const toastStore = useToastStore()
 
-// =========================================================
-// STATE
-// =========================================================
 const venues = ref([])
 const loading = ref(true)
 const errorMsg = ref('')
-const viewMode = ref('grid') // 'grid' | 'list' (used when a single sport is selected)
-const sortBy = ref('recommended') // 'recommended' | 'distance' | 'rating' | 'price-asc' | 'price-desc'
-const userCoords = ref(null) // { lat, lng }
+const viewMode = ref('grid')
+const sortBy = ref('recommended')
+const userCoords = ref(null)
 const locatingGps = ref(false)
-const maxDistanceKm = ref(0) // 0 = mọi khoảng cách, 5, 10, 25
+const maxDistanceKm = ref(0)
 
-const activeDropdown = ref(null) // 'sport' | 'region' | 'province' | null
+const activeDropdown = ref(null)
 const provinceSearch = ref('')
 const provinceInputRef = ref(null)
 
@@ -40,12 +37,8 @@ const filters = reactive({
   highRatingOnly: initialParsedQuery.highRatingOnly,
 })
 
-// Slide index tracker for each sport category in slideshow mode
 const sportSlideIndices = reactive({})
 
-// =========================================================
-// CONSTANTS & METADATA
-// =========================================================
 const sportsList = [
   { value: '', label: 'Tất cả môn', icon: 'fa-trophy' },
   { value: 'Bóng đá', label: 'Bóng đá', icon: 'fa-futbol', aliases: ['bóng đá', 'bong da', 'football', 'soccer', 'sân 5', 'sân 7', 'sân 11'] },
@@ -66,7 +59,6 @@ const priceRanges = [
 
 const regions = ['Tất cả', 'Miền Bắc', 'Miền Trung', 'Miền Nam']
 
-// Danh mục 34 đơn vị hành chính cấp tỉnh/thành phố sau sáp nhập
 const regionToProvinces = {
   'Miền Bắc': [
     'Hà Nội', 'Hải Phòng', 'Quảng Ninh', 'Bắc Ninh', 'Hưng Yên',
@@ -82,7 +74,6 @@ const regionToProvinces = {
   ]
 }
 
-// Bảng ánh xạ các tỉnh thành sáp nhập để hỗ trợ tìm kiếm cả tên mới và tên cũ
 const provinceMergersMap = {
   'Hải Phòng': ['Hải Phòng', 'Hải Dương'],
   'Bắc Ninh': ['Bắc Ninh', 'Bắc Giang'],
@@ -111,9 +102,6 @@ const provinceMergersMap = {
 
 const defaultThumb = 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1000&q=80'
 
-// =========================================================
-// TEXT NORMALIZATION & DROPDOWN HELPERS
-// =========================================================
 function normalize(str) {
   return String(str || '')
     .normalize('NFD')
@@ -123,9 +111,6 @@ function normalize(str) {
     .trim()
 }
 
-// =========================================================
-// COMPUTED & HELPERS
-// =========================================================
 function provinceOptions() {
   if (!filters.region || filters.region === 'Tất cả') {
     return ['Tất cả', ...new Set([].concat(...Object.values(regionToProvinces)))]
@@ -173,7 +158,6 @@ function getSportIcon(sportName) {
   return item?.icon || 'fa-trophy'
 }
 
-// Check if a specific single sport is chosen by the user
 const isSingleSportSelected = computed(() => {
   const s = normalize(filters.sport)
   return !!s && s !== 'tat ca' && s !== 'tat ca mon'
@@ -187,7 +171,6 @@ const baseFilteredVenues = computed(() => {
   const selectedProvince = normalize(filters.province)
   const selectedRegion = normalize(filters.region)
 
-  // 1. Keyword Filter (Name, Address, Province, Description, Sports)
   if (kw) {
     list = list.filter((v) => {
       const nameNorm = normalize(v.name)
@@ -205,7 +188,6 @@ const baseFilteredVenues = computed(() => {
     })
   }
 
-  // 2. Region Filter
   if (selectedRegion && selectedRegion !== 'tat ca') {
     const rawProvinces = regionToProvinces[filters.region] || []
     const provincesInRegion = rawProvinces
@@ -220,7 +202,6 @@ const baseFilteredVenues = computed(() => {
     })
   }
 
-  // 3. Province Filter
   if (selectedProvince && selectedProvince !== 'tat ca') {
     const aliases = (provinceMergersMap[filters.province] || [filters.province]).map(normalize)
     list = list.filter((v) => {
@@ -230,7 +211,6 @@ const baseFilteredVenues = computed(() => {
     })
   }
 
-  // 4. Price Range Filter
   if (filters.priceRange) {
     if (filters.priceRange === '0-100') {
       list = list.filter((v) => (v.price_per_hour || 0) <= 100000)
@@ -243,17 +223,14 @@ const baseFilteredVenues = computed(() => {
     }
   }
 
-  // 5. Only Deals Filter
   if (filters.onlyDeals) {
     list = list.filter((v) => (v.quick_updates || []).length > 0)
   }
 
-  // 6. High Rating Only Filter (4.0+)
   if (filters.highRatingOnly) {
     list = list.filter((v) => (v.rating || 0) >= 4.0)
   }
 
-  // 6b. Enrich Haversine Distance if user enabled GPS
   if (userCoords.value) {
     list = list.map((v) => {
       const vLat = v.coordinates?.lat ?? v.latitude
@@ -266,7 +243,6 @@ const baseFilteredVenues = computed(() => {
     }
   }
 
-  // 7. Sorting
   if (sortBy.value === 'distance' && userCoords.value) {
     list.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
   } else if (sortBy.value === 'rating') {
@@ -302,7 +278,7 @@ const singleSportFilteredVenues = computed(() => {
 // Group venues by each sport for the Slideshow Sections (chỉ hiển thị các môn thực sự có sân khớp bộ lọc)
 const sportSections = computed(() => {
   return sportsList
-    .filter((s) => s.value) // Exclude "Tất cả môn"
+    .filter((s) => s.value)
     .map((sportItem) => {
       const aliases = sportItem.aliases || [sportItem.value]
       const matchingVenues = baseFilteredVenues.value.filter((v) => {
@@ -371,9 +347,6 @@ const activeFilterCount = computed(() => {
   return count
 })
 
-// =========================================================
-// API ACTIONS
-// =========================================================
 async function fetchVenues() {
   loading.value = true
   errorMsg.value = ''
@@ -512,16 +485,11 @@ watch(
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900 selection:bg-[#BEEA4E] selection:text-slate-950">
 
-    <!-- =======================================================
-         HERO & SEARCH FILTER HEADER (LIGHT MODE + NEON ACCENT)
-         ======================================================= -->
     <header class="relative z-30 border-b border-slate-200 bg-gradient-to-b from-[#F3FCE0] via-white to-slate-50 pt-10 pb-12 px-4 sm:px-6 lg:px-8">
-      <!-- Glow ambient background -->
       <div class="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-[#BEEA4E]/25 blur-3xl"></div>
       <div class="pointer-events-none absolute -right-40 top-0 h-96 w-96 rounded-full bg-cyan-200/30 blur-3xl"></div>
 
       <div class="mx-auto max-w-7xl relative z-10">
-        <!-- Breadcrumb / Badge -->
         <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div class="inline-flex items-center gap-2 rounded-full border border-slate-900/15 bg-[#BEEA4E] px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-sm">
             <span class="h-2 w-2 rounded-full bg-slate-950 animate-ping"></span>
@@ -539,7 +507,6 @@ watch(
           </div>
         </div>
 
-        <!-- Main Headline -->
         <h1 class="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold uppercase tracking-tight text-slate-900 leading-tight">
           Tìm & Đặt sân thể thao.<br />
           <span class="inline-block bg-[#BEEA4E] px-2.5 py-0.5 text-slate-950 rounded-lg transform -rotate-1 shadow-sm mt-1">
@@ -550,13 +517,9 @@ watch(
           Dễ dàng tra cứu thông tin sân, bảng giá, tiện ích và đặt lịch trực tuyến 24/7 trên toàn quốc.
         </p>
 
-        <!-- ===================================================
-             MULTI-FACETED SEARCH COMPOSER BAR
-             =================================================== -->
         <div class="mt-8 rounded-3xl border-2 border-slate-900/10 bg-white p-4 sm:p-6 shadow-xl shadow-slate-200/80 relative z-30">
           <form class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12" @submit.prevent="applyFilters">
             
-            <!-- 1. Search Keyword Input -->
             <div class="lg:col-span-4">
               <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
                 Tên sân / Địa chỉ
@@ -574,7 +537,6 @@ watch(
               </div>
             </div>
 
-            <!-- 2. Sport Custom Dropdown -->
             <div class="lg:col-span-3 custom-search-dropdown-container relative" :class="{ 'z-50': activeDropdown === 'sport' }">
               <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1 cursor-pointer" @click.stop="toggleDropdown('sport')">
                 Môn thể thao
@@ -596,7 +558,6 @@ watch(
                 </span>
               </button>
 
-              <!-- Popover -->
               <transition
                 enter-active-class="transition duration-150 ease-out"
                 enter-from-class="transform scale-95 opacity-0 -translate-y-1"
@@ -636,9 +597,7 @@ watch(
               </transition>
             </div>
 
-            <!-- 3. Region / Province Custom Dropdowns -->
             <div class="lg:col-span-3 grid grid-cols-2 gap-2" :class="{ 'z-50 relative': activeDropdown === 'region' || activeDropdown === 'province' }">
-              <!-- Region Dropdown -->
               <div class="custom-search-dropdown-container relative" :class="{ 'z-50': activeDropdown === 'region' }">
                 <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1 cursor-pointer" @click.stop="toggleDropdown('region')">
                   Khu vực
@@ -655,7 +614,6 @@ watch(
                   </span>
                 </button>
 
-                <!-- Region Popover -->
                 <transition
                   enter-active-class="transition duration-150 ease-out"
                   enter-from-class="transform scale-95 opacity-0 -translate-y-1"
@@ -692,7 +650,6 @@ watch(
                 </transition>
               </div>
 
-              <!-- Province Dropdown -->
               <div class="custom-search-dropdown-container relative" :class="{ 'z-50': activeDropdown === 'province' }">
                 <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1 cursor-pointer" @click.stop="toggleDropdown('province')">
                   Tỉnh thành
@@ -709,7 +666,6 @@ watch(
                   </span>
                 </button>
 
-                <!-- Province Popover -->
                 <transition
                   enter-active-class="transition duration-150 ease-out"
                   enter-from-class="transform scale-95 opacity-0 -translate-y-1"
@@ -723,7 +679,6 @@ watch(
                     class="absolute top-[calc(100%+6px)] right-0 w-64 sm:w-72 rounded-2xl bg-white border border-slate-200 p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.25),0_0_0_1px_rgba(0,0,0,0.05)] z-[999] flex flex-col gap-2 text-slate-900"
                     @click.stop
                   >
-                    <!-- Quick Province Search Filter Input -->
                     <div class="relative flex items-center mb-1" @click.stop>
                       <font-awesome-icon
                         icon="fa-solid fa-magnifying-glass"
@@ -773,7 +728,6 @@ watch(
               </div>
             </div>
 
-            <!-- 4. Submit Search Button -->
             <div class="lg:col-span-2 flex items-end">
               <button
                 type="submit"
@@ -785,7 +739,6 @@ watch(
             </div>
           </form>
 
-          <!-- Quick Secondary Filters (Price Range + Toggles) -->
           <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-extrabold uppercase text-slate-500 text-[10px] tracking-wider">Khoảng giá:</span>
@@ -802,7 +755,6 @@ watch(
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-              <!-- GPS Geolocation Button -->
               <button
                 type="button"
                 class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-bold transition cursor-pointer border"
@@ -818,7 +770,6 @@ watch(
                 <span>{{ locatingGps ? 'Đang định vị...' : userCoords ? 'Đang bật GPS gần tôi' : 'Sân gần vị trí của tôi' }}</span>
               </button>
 
-              <!-- Radius Selector when GPS is active -->
               <select
                 v-if="userCoords"
                 v-model.number="maxDistanceKm"
@@ -865,9 +816,6 @@ watch(
           </div>
         </div>
 
-        <!-- ===================================================
-             QUICK SPORT TABS CAROUSEL (MONOCHROME ICONS)
-             =================================================== -->
         <div class="mt-6 flex flex-wrap gap-2 pt-2">
           <button
             v-for="sport in sportsList"
@@ -896,23 +844,14 @@ watch(
       </div>
     </header>
 
-    <!-- =======================================================
-         MAIN CONTENT AREA
-         ======================================================= -->
     <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
 
-      <!-- =======================================================
-           STATE: LOADING SKELETON
-           ======================================================= -->
       <div v-if="loading" class="py-16 text-center">
         <div class="inline-block h-10 w-10 animate-spin rounded-full border-3 border-[#BEEA4E] border-t-slate-900 mb-4"></div>
         <h3 class="font-display text-base font-extrabold uppercase text-slate-900">Đang tìm kiếm sân phù hợp...</h3>
         <p class="text-xs text-slate-500 font-medium mt-1">Đang đồng bộ dữ liệu thời gian thực từ các cơ sở đối tác PlayNEX</p>
       </div>
 
-      <!-- =======================================================
-           STATE: ERROR
-           ======================================================= -->
       <div v-else-if="errorMsg" class="my-8 rounded-3xl border border-rose-200 bg-rose-50 p-8 text-center shadow-sm">
         <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600 font-bold text-xl mb-3">
           <font-awesome-icon icon="fa-solid fa-circle-exclamation" />
@@ -928,9 +867,6 @@ watch(
         </button>
       </div>
 
-      <!-- =======================================================
-           GLOBAL EMPTY STATE (KHI KHÔNG CÓ SÂN NÀO THỎA BỘ LỌC)
-           ======================================================= -->
       <div v-else-if="!baseFilteredVenues.length" class="my-10 rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm space-y-4">
         <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl border-2 border-slate-900/10 bg-[#F3FCE0] text-3xl shadow-md text-slate-900">
           <font-awesome-icon icon="fa-solid fa-magnifying-glass" />
@@ -953,14 +889,8 @@ watch(
         </div>
       </div>
 
-      <!-- =======================================================
-           MODE 1: NHÓM THEO TỪNG DANH MỤC MÔN THỂ THAO (SLIDESHOW)
-           (Hiển thị khi chọn 'Tất cả môn' hoặc không chọn môn cụ thể,
-            kể cả khi đã lọc Tỉnh thành, Giá, Deal, Đánh giá, Từ khóa)
-           ======================================================= -->
       <div v-else-if="!isSingleSportSelected" class="space-y-10">
 
-        <!-- Top summary bar for all-sports view -->
         <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
             <h2 class="font-display text-lg sm:text-xl font-extrabold uppercase text-slate-900 tracking-wide">
@@ -986,13 +916,11 @@ watch(
           </div>
         </div>
         
-        <!-- Sport Slideshow Sections -->
         <section
           v-for="sportGroup in sportSections"
           :key="sportGroup.value"
           class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 shadow-sm transition hover:shadow-md"
         >
-          <!-- Section Header with Controls -->
           <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
             <div class="flex items-center gap-3">
               <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F3FCE0] text-slate-900 border border-slate-900/10 shadow-sm">
@@ -1016,9 +944,7 @@ watch(
               </div>
             </div>
 
-            <!-- Slideshow Controls & View All Button -->
             <div class="flex items-center gap-2.5">
-              <!-- Slideshow Prev / Next -->
               <div v-if="sportGroup.totalSlides > 1" class="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
                 <button
                   type="button"
@@ -1045,7 +971,6 @@ watch(
                 </button>
               </div>
 
-              <!-- View All Sport Venues -->
               <button
                 type="button"
                 class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:border-slate-900 hover:text-slate-950 hover:bg-[#F3FCE0] transition cursor-pointer"
@@ -1057,7 +982,6 @@ watch(
             </div>
           </div>
 
-          <!-- Slideshow Content: 4 Venues Grid with 3D Glass Tilt -->
           <div v-if="sportGroup.totalVenues > 0" class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <GlassTiltVenueCard
               v-for="v in sportGroup.pagedVenues"
@@ -1066,7 +990,6 @@ watch(
             />
           </div>
 
-          <!-- Empty Sport State -->
           <div v-else class="py-8 text-center bg-slate-50 rounded-2xl mt-4 border border-dashed border-slate-200">
             <p class="text-xs text-slate-500 font-medium">
               Không có sân {{ sportGroup.label.toLowerCase() }} nào phù hợp với các tiêu chí lọc hiện tại.
@@ -1077,13 +1000,8 @@ watch(
 
       </div>
 
-      <!-- =======================================================
-           MODE 2: KHI NGƯỜI DÙNG CHỌN ĐÍCH DANH 1 MÔN THỂ THAO
-           (Ví dụ: Chỉ xem 'Bóng đá' hoặc chỉ xem 'Cầu lông')
-           ======================================================= -->
       <div v-else>
 
-        <!-- TOOLBAR: RESULTS COUNT, SORTING, VIEW MODES -->
         <div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-200">
           <div>
             <h2 class="font-display text-lg sm:text-xl font-extrabold uppercase text-slate-900 tracking-wide flex items-center gap-2">
@@ -1095,7 +1013,6 @@ watch(
           </div>
 
           <div class="flex items-center gap-3">
-            <!-- Sort Selector -->
             <div class="flex items-center gap-2">
               <span class="text-xs font-bold text-slate-500 hidden sm:inline">Sắp xếp:</span>
               <select
@@ -1110,7 +1027,6 @@ watch(
               </select>
             </div>
 
-            <!-- View Mode Toggle Buttons -->
             <div class="flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 shadow-inner">
               <button
                 type="button"
@@ -1134,7 +1050,6 @@ watch(
           </div>
         </div>
 
-        <!-- STATE: EMPTY FILTER RESULTS FOR THIS SPORT -->
         <div v-if="!singleSportFilteredVenues.length" class="my-10 rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm space-y-4">
           <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl border-2 border-slate-900/10 bg-[#F3FCE0] text-3xl shadow-md text-slate-900">
             <font-awesome-icon icon="fa-solid fa-magnifying-glass" />
@@ -1157,7 +1072,6 @@ watch(
           </div>
         </div>
 
-        <!-- RESULTS GRID VIEW WITH 3D GLASS TILT -->
         <div
           v-else-if="viewMode === 'grid'"
           class="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
@@ -1169,7 +1083,6 @@ watch(
           />
         </div>
 
-        <!-- RESULTS LIST VIEW -->
         <div v-else class="mt-8 space-y-4">
           <article
             v-for="v in singleSportFilteredVenues"
@@ -1182,7 +1095,6 @@ watch(
           >
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
               
-              <!-- Thumbnail (Left) -->
               <div class="sm:col-span-4 lg:col-span-3 relative h-40 sm:h-32 w-full rounded-2xl overflow-hidden bg-slate-100 shrink-0">
                 <img
                   :src="venueThumb(v)"
@@ -1199,7 +1111,6 @@ watch(
                 </span>
               </div>
 
-              <!-- Content (Center) -->
               <div class="sm:col-span-5 lg:col-span-6 space-y-1.5">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span
@@ -1235,7 +1146,6 @@ watch(
                 </p>
               </div>
 
-              <!-- Price & CTA (Right) -->
               <div class="sm:col-span-3 lg:col-span-3 flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                 <div class="text-left sm:text-right">
                   <span class="text-[10px] uppercase font-bold text-slate-400 block">Giá thuê từ</span>
@@ -1265,9 +1175,6 @@ watch(
 </template>
 
 <style scoped>
-/* =========================================================
-   PROVINCE FILTER INPUT & CUSTOM SCROLLBAR
-   ========================================================= */
 .province-filter-input {
   width: 100% !important;
   background-color: #f1f5f9 !important;

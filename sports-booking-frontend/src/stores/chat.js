@@ -46,7 +46,6 @@ export const useChatStore = defineStore('chat', () => {
       friends.value = rawFriends
       requests.value = data.data.requests || []
     } catch (_e) {
-      // ignore transient network errors
     }
   }
 

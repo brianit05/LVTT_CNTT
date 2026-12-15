@@ -6,11 +6,7 @@ const notificationService = require('./notificationService');
 const Profile = require('../models/Profile');
 const { ROLES, HTTP_STATUS } = require('../constants');
 
-/**
- * Kiểm tra chặt chẽ điều kiện nghiệp vụ khi tạo yêu cầu đối tác / đăng ký sân mới:
- * - type === 'become_owner': Chỉ tài khoản 'player' mới được gửi (chặn nếu đã là 'owner' hoặc 'admin').
- * - type === 'venue_registration': BẮT BUỘC tài khoản phải có role === 'owner', và venueId phải thuộc quyền sở hữu của chủ sân đó.
- */
+// Kiểm tra điều kiện gửi yêu cầu lên Owner hoặc duyệt sân mới
 const validateOwnerRequestEligibility = async (user, data) => {
   if (!user || !user.isActive) {
     const err = new Error('Tài khoản không hợp lệ hoặc đã bị khóa.');
@@ -74,7 +70,6 @@ const createRequest = async (userOrId, data) => {
   if (data.type === 'venue_registration') {
     const venueId = data.payload?.venueId || data.payload?.venue_id;
     duplicateQuery['payload.venueId'] = venueId;
-    // Idempotent: nếu POST /api/venues vừa tự động tạo bản ghi OwnerRequest cho venue này, trả về bản ghi sẵn có kèm cờ alreadyExisted
     const existingVenueReq = await OwnerRequest.findOne(duplicateQuery);
     if (existingVenueReq) {
       existingVenueReq._alreadyExisted = true;
@@ -132,6 +127,7 @@ const listRequests = async () => {
   }));
 };
 
+//hiện thông báo kết quả xét duyệt hồ sơ Chủ sân/cơ sở sân tới người gửi
 const reviewRequest = async (requestId, reviewerId, status, note) => {
   if (!['approved', 'rejected'].includes(status)) {
     const err = new Error("Trạng thái xét duyệt phải là 'approved' hoặc 'rejected'");
@@ -188,7 +184,6 @@ const reviewRequest = async (requestId, reviewerId, status, note) => {
     }
   }
 
-  // Tự động đánh dấu các thông báo Admin liên quan là đã đọc
   try {
     const venueId = request.payload?.venueId || request.payload?.venue_id;
     await notificationService.markAdminNotificationsAsReadByTarget([request._id, venueId]);
@@ -196,7 +191,6 @@ const reviewRequest = async (requestId, reviewerId, status, note) => {
     console.error('Lỗi đánh dấu đã đọc thông báo Admin:', markErr);
   }
 
-  // Tự động tạo thông báo gửi cho người dùng gửi yêu cầu
   try {
     const isApproved = status === 'approved';
     const isVenueRegistration = request.type === 'venue_registration';

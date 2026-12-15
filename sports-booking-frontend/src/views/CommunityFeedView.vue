@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import UserProfileModal from '../components/UserProfileModal.vue'
 import SmartSplitBillModal from '../components/booking/SmartSplitBillModal.vue'
+import ReasonPicker from '../components/common/ReasonPicker.vue'
 import CommunityHeroSection from '../components/community/CommunityHeroSection.vue'
 import CommunityPostForm from '../components/community/CommunityPostForm.vue'
 import CommunityFilterSidebar from '../components/community/CommunityFilterSidebar.vue'
@@ -20,9 +21,6 @@ const toastStore = useToastStore()
 
 const PAGE_LIMIT = 10
 
-// =========================================================
-// STATE
-// =========================================================
 const posts = ref([])
 const pinnedFocusedPost = ref(null)
 const recommendedPosts = ref([])
@@ -35,7 +33,7 @@ const loading = ref(true)
 const errorMsg = ref('')
 const formErrorMsg = ref('')
 const showForm = ref(false)
-const formMode = ref('create') // 'create' | 'edit'
+const formMode = ref('create')
 const editingPostId = ref('')
 const posting = ref(false)
 const togglingStatusPostId = ref('')
@@ -78,7 +76,7 @@ const form = reactive({
 
 const actionModal = reactive({
   open: false,
-  mode: '', // 'report' | 'reject_join' | 'delete_post'
+  mode: '',
   title: '',
   subtitle: '',
   requireReason: true,
@@ -89,10 +87,10 @@ const actionModal = reactive({
   submitting: false,
 })
 
-// =========================================================
-// COMPUTED
-// =========================================================
-const focusedPostId = computed(() => (route.query.post ? String(route.query.post) : ''))
+const focusedPostId = computed(() => {
+  const raw = route.query.post || route.query.postId
+  return raw ? String(raw) : ''
+})
 
 const hasActiveFilters = computed(() =>
   Boolean(
@@ -130,7 +128,6 @@ const visiblePageNumbers = computed(() => {
   return pages
 })
 
-// Reset venue_id when changing province/sport manually in Create mode
 watch(
   () => [form.province, form.sport_type],
   () => {
@@ -139,7 +136,6 @@ watch(
   }
 )
 
-// Debounced server-side keyword search
 watch(searchQuery, () => {
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
   searchDebounceTimer = setTimeout(() => {
@@ -148,9 +144,6 @@ watch(searchQuery, () => {
   }, 350)
 })
 
-// =========================================================
-// BOOKING PREFILL & FORM MANAGEMENT
-// =========================================================
 function resetFormFields() {
   isApplyingPrefill.value = true
   Object.assign(form, {
@@ -306,9 +299,6 @@ function openPostSplitBill(post) {
   showSplitBillModal.value = true
 }
 
-// =========================================================
-// API FETCHERS
-// =========================================================
 async function fetchRecommendedPosts() {
   try {
     const { data } = await api.get('/recommendations/posts', {
@@ -397,9 +387,6 @@ async function fetchVenues() {
   }
 }
 
-// =========================================================
-// MUTATIONS: CREATE / UPDATE / TOGGLE STATUS / DELETE POST
-// =========================================================
 async function submitPostForm() {
   posting.value = true
   formErrorMsg.value = ''
@@ -541,9 +528,6 @@ async function submitActionModal() {
   }
 }
 
-// =========================================================
-// JOIN, REQUESTS & COMMENTS
-// =========================================================
 function syncJoinStatusAcrossLists(postId, status) {
   const pid = String(postId)
   const mainItem = posts.value.find((p) => String(p._id) === pid)
@@ -674,9 +658,6 @@ async function handleDeleteComment({ post, comment }) {
   }
 }
 
-// =========================================================
-// NAVIGATION, SHARE & FILTERS
-// =========================================================
 function openUser(user) {
   const uid = user?._id || user?.id || (typeof user === 'string' ? user : null)
   if (!uid) return
@@ -747,9 +728,6 @@ function goToPage(page) {
   window.scrollTo({ top: 380, behavior: 'smooth' })
 }
 
-// =========================================================
-// ROUTE WATCHERS & LIFECYCLE
-// =========================================================
 watch(
   () => [route.query['from-booking'] || route.query.fromBooking, auth.isAuthenticated],
   ([bid, authed]) => {
@@ -787,7 +765,6 @@ onUnmounted(() => {
 
 <template>
   <main class="min-h-screen bg-slate-50 text-slate-900 pb-20 selection:bg-[#BEEA4E] selection:text-slate-950">
-    <!-- HERO SECTION -->
     <CommunityHeroSection
       :filter-sport="filterSport"
       :stats="serverStats"
@@ -798,7 +775,6 @@ onUnmounted(() => {
       @toggle-form="handleToggleForm"
     />
 
-    <!-- CREATE / EDIT POST FORM -->
     <CommunityPostForm
       :show="showForm"
       :mode="formMode"
@@ -812,10 +788,8 @@ onUnmounted(() => {
       @unlink-booking="unlinkBookingFromForm"
     />
 
-    <!-- FEED LAYOUT: SIDEBAR FILTER + POSTS STREAM -->
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-6">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <!-- LEFT SIDEBAR FILTER -->
         <CommunityFilterSidebar
           v-model:search-query="searchQuery"
           :filter-province="filterProvince"
@@ -829,9 +803,7 @@ onUnmounted(() => {
           @clear-filters="clearFilters"
         />
 
-        <!-- MAIN POSTS FEED -->
         <section class="lg:col-span-8 space-y-5">
-          <!-- Smart Multi-Criteria Matchmaking Showcase -->
           <CommunityMatchmakingShowcase
             :recommended-posts="recommendedPosts"
             :is-personalized-recs="isPersonalizedRecs"
@@ -840,7 +812,6 @@ onUnmounted(() => {
             @focus-post="focusPostFromRecommendation"
           />
 
-          <!-- Feed Header Bar -->
           <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-display text-sm font-extrabold uppercase text-slate-900 tracking-wide tabular-nums">
@@ -864,19 +835,16 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <!-- Loading State -->
           <div v-if="loading" class="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm">
             <div class="inline-block h-8 w-8 animate-spin rounded-full border-3 border-[#BEEA4E] border-t-slate-900 mb-3"></div>
             <p class="text-sm font-bold text-slate-600">Đang tải danh sách bài đăng từ cộng đồng PlayNEX...</p>
           </div>
 
-          <!-- Error State -->
           <div v-else-if="errorMsg" class="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-center shadow-sm">
             <p class="text-sm text-rose-700 font-medium">{{ errorMsg }}</p>
             <button class="mt-3 text-xs font-bold text-slate-900 underline cursor-pointer" @click="fetchPosts()">Thử lại</button>
           </div>
 
-          <!-- Empty State -->
           <div v-else-if="!displayPosts.length" class="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm space-y-3">
             <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F3FCE0] text-slate-900 border border-slate-900/10 shadow-sm text-2xl">
               <font-awesome-icon icon="fa-solid fa-users" />
@@ -907,7 +875,6 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Posts List -->
           <div v-else class="space-y-4">
             <CommunityPostCard
               v-for="post in displayPosts"
@@ -939,7 +906,6 @@ onUnmounted(() => {
               @clear-focus="clearFocusedPost"
             />
 
-            <!-- Server Pagination Bar -->
             <div
               v-if="pagination.totalPages > 1"
               class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
@@ -989,7 +955,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- REUSABLE MODALS -->
     <UserProfileModal v-model="showProfileModal" :user-id="activeProfileUserId" />
 
     <SmartSplitBillModal
@@ -998,7 +963,6 @@ onUnmounted(() => {
       @updated="fetchPosts({ includeRecommendations: false })"
     />
 
-    <!-- Modal Báo cáo vi phạm / Từ chối tham gia / Xác nhận xóa bài -->
     <Teleport to="body">
       <div
         v-if="actionModal.open"
@@ -1022,13 +986,18 @@ onUnmounted(() => {
             <p class="text-xs text-slate-600 font-medium leading-relaxed">
               {{ actionModal.subtitle }}
             </p>
-            <textarea
+            <ReasonPicker
               v-if="actionModal.requireReason"
               v-model="actionModal.input"
-              rows="3"
-              placeholder="Nhập nội dung lý do..."
-              class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-medium text-slate-900 focus:border-[#96c421] focus:bg-white focus:outline-none transition"
-            ></textarea>
+              :options="[
+                'Nội dung spam hoặc quảng cáo trái phép',
+                'Ngôn từ xúc phạm, công kích hoặc thiếu văn minh',
+                'Thông tin kèo thể thao sai sự thật / nghi vấn lừa đảo',
+                'Nội dung không liên quan đến thể thao cộng đồng',
+              ]"
+              label="Chọn lý do báo cáo vi phạm"
+              placeholder="Nhập lý do cụ thể gửi tới Quản trị viên..."
+            />
           </div>
           <div class="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-slate-100 bg-slate-50">
             <button

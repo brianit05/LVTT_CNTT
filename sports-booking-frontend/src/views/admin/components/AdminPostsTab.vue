@@ -28,23 +28,43 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['approvePost', 'openRejectPostModal', 'deletePost', 'openDetail'])
+const emit = defineEmits(['approvePost', 'dismissPostReports', 'openRejectPostModal', 'deletePost', 'openDetail'])
 
 const pageSize = 10
 const currentPage = ref(1)
+const quickFilter = ref('all')
+
+const reportedCount = computed(() => props.filteredPosts.filter((p) => Number(p.reportCount || 0) > 0).length)
+const pendingCount = computed(() => props.filteredPosts.filter((p) => (p.publishStatus || p.status) === 'pending').length)
+
+const visiblePosts = computed(() => {
+  if (quickFilter.value === 'reported') {
+    return props.filteredPosts.filter((p) => Number(p.reportCount || 0) > 0)
+  }
+  if (quickFilter.value === 'pending') {
+    return props.filteredPosts.filter((p) => (p.publishStatus || p.status) === 'pending')
+  }
+  return props.filteredPosts
+})
 
 watch(
-  () => props.filteredPosts.length,
+  () => [props.filteredPosts.length, quickFilter.value],
   () => {
     currentPage.value = 1
   }
 )
 
-const totalPages = computed(() => Math.max(1, Math.ceil(props.filteredPosts.length / pageSize)))
+const totalPages = computed(() => Math.max(1, Math.ceil(visiblePosts.value.length / pageSize)))
 const paginatedList = computed(() => {
   const start = (currentPage.value - 1) * pageSize
-  return props.filteredPosts.slice(start, start + pageSize)
+  return visiblePosts.value.slice(start, start + pageSize)
 })
+
+function getLatestReportReason(post) {
+  if (!Array.isArray(post?.reports) || !post.reports.length) return ''
+  const sorted = [...post.reports].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+  return sorted[0]?.reason || ''
+}
 </script>
 
 <template>
@@ -53,10 +73,36 @@ const paginatedList = computed(() => {
       {{ requestMessage }}
     </div>
 
-    <div class="table-meta-bar">
+    <div class="table-meta-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap">
       <span class="table-count-label">
-        Tổng số bài đăng: <strong>{{ filteredPosts.length }}</strong>
+        Hiển thị: <strong>{{ visiblePosts.length }}</strong> / {{ filteredPosts.length }} bài đăng
       </span>
+      <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap">
+        <button
+          type="button"
+          class="detail-btn"
+          :style="quickFilter === 'all' ? 'background: #0f172a; color: #beea4e; border-color: #0f172a;' : ''"
+          @click="quickFilter = 'all'"
+        >
+          Tất cả ({{ filteredPosts.length }})
+        </button>
+        <button
+          type="button"
+          class="detail-btn"
+          :style="quickFilter === 'reported' ? 'background: #e11d48; color: #fff; border-color: #e11d48;' : 'color: #e11d48; border-color: rgba(225, 29, 72, 0.35);'"
+          @click="quickFilter = 'reported'"
+        >
+          ⚠️ Bị báo cáo ({{ reportedCount }})
+        </button>
+        <button
+          type="button"
+          class="detail-btn"
+          :style="quickFilter === 'pending' ? 'background: #d97706; color: #fff; border-color: #d97706;' : ''"
+          @click="quickFilter = 'pending'"
+        >
+          Chờ duyệt ({{ pendingCount }})
+        </button>
+      </div>
     </div>
 
     <table class="data-table">
@@ -84,7 +130,10 @@ const paginatedList = computed(() => {
                   ⚠️ Bị báo cáo ({{ post.reportCount }})
                 </span>
               </div>
-              <small>{{ post.content ? post.content.slice(0, 45) + '...' : '' }}</small>
+              <small v-if="post.reportCount > 0 && getLatestReportReason(post)" style="color: #e11d48; font-weight: 600">
+                Lý do báo cáo gần nhất: "{{ getLatestReportReason(post).slice(0, 70) }}{{ getLatestReportReason(post).length > 70 ? '...' : '' }}"
+              </small>
+              <small v-else>{{ post.content ? post.content.slice(0, 45) + '...' : '' }}</small>
             </div>
           </td>
           <td>
@@ -123,13 +172,22 @@ const paginatedList = computed(() => {
                 Duyệt
               </button>
               <button
-                v-if="post.publishStatus === 'pending' || post.status === 'pending'"
+                v-if="post.reportCount > 0 && post.publishStatus === 'approved'"
+                type="button"
+                class="action-btn approve"
+                :disabled="postActionLoadingId === post._id"
+                @click="emit('dismissPostReports', post._id)"
+              >
+                Bỏ qua BC
+              </button>
+              <button
+                v-if="post.publishStatus === 'pending' || post.status === 'pending' || (post.reportCount > 0 && post.publishStatus === 'approved')"
                 type="button"
                 class="action-btn reject"
                 :disabled="postActionLoadingId === post._id"
                 @click="emit('openRejectPostModal', post)"
               >
-                Từ chối
+                {{ post.publishStatus === 'approved' ? 'Gỡ bài' : 'Từ chối' }}
               </button>
               <button
                 type="button"
@@ -142,7 +200,7 @@ const paginatedList = computed(() => {
             </div>
           </td>
         </tr>
-        <tr v-if="filteredPosts.length === 0">
+        <tr v-if="visiblePosts.length === 0">
           <td colspan="6" class="empty-state">
             Không tìm thấy bài đăng nào phù hợp.
           </td>
@@ -150,7 +208,6 @@ const paginatedList = computed(() => {
       </tbody>
     </table>
 
-    <!-- Pagination -->
     <div v-if="totalPages > 1" class="pagination-wrap">
       <button
         type="button"

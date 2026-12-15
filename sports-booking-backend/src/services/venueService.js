@@ -31,10 +31,7 @@ const enrichVenueWithGeo = (venueDoc, userLat, userLng) => {
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/**
- * Tạo Venue mới. Luôn khởi tạo status='pending' — chờ Admin duyệt trước khi
- * hiển thị công khai (theo đúng quy trình kiểm duyệt trong đặc tả).
- */
+// Tạo cơ sở sân mới (mặc định pending chờ Admin duyệt)
 const createVenue = async (ownerOrId, data) => {
   const User = require('../models/User');
   const ownerDoc =
@@ -68,7 +65,6 @@ const createVenue = async (ownerOrId, data) => {
   });
   await ensureCourts(venue);
 
-  // Tự động tạo bản ghi OwnerRequest gắn liền với cơ sở mới để đảm bảo tính nguyên tử trên bảng duyệt Admin
   const request = await OwnerRequest.create({
     user_id: ownerId,
     type: 'venue_registration',
@@ -113,13 +109,7 @@ const ensureCourts = async (venue) => {
   );
 };
 
-
-/**
- * Tìm kiếm & lọc Venue công khai (chỉ trả về venue đã được duyệt: status='approved').
- * Hỗ trợ filter: sport_type (qua Court liên quan — xử lý đơn giản bằng area/keyword ở đây,
- * lọc theo môn thể thao cụ thể sẽ nằm ở tầng Court/API tìm kiếm nâng cao sau này),
- * region, province, keyword (tên/địa chỉ), minPrice/maxPrice (qua defaultPricePerHour của Court).
- */
+// Tìm kiếm và lọc danh sách cơ sở sân đã duyệt công khai
 const searchVenues = async ({
   area,
   keyword,
@@ -210,7 +200,6 @@ const getVenueById = async (idOrSlug) => {
     error.statusCode = 404;
     throw error;
   }
-  // Nếu venue chưa có slug (dữ liệu cũ), tự động sinh và lưu slug
   if (!venue.slug) {
     venue.slug = await generateUniqueSlug(Venue, venue.name, venue._id);
     await venue.save();
@@ -218,9 +207,7 @@ const getVenueById = async (idOrSlug) => {
   return venue;
 };
 
-/**
- * Tự động tạo slug cho các cơ sở cũ chưa có slug trong database
- */
+// Tạo slug tự động cho các cơ sở sân chưa có slug
 const backfillVenueSlugs = async () => {
   try {
     const venuesWithoutSlug = await Venue.find({
@@ -238,20 +225,13 @@ const backfillVenueSlugs = async () => {
   }
 };
 
-/**
- * Lấy tất cả venue thuộc về 1 owner (mọi status: pending/approved/rejected)
- * — dùng cho Dashboard của Owner, khác với searchVenues() chỉ trả venue đã duyệt.
- */
 const getVenuesByOwner = async (ownerId, { includeLicense = false } = {}) => {
   const query = Venue.find({ owner_id: ownerId }).sort({ createdAt: -1 });
   if (!includeLicense) query.select('-business_license_url');
   return query;
 };
 
-/**
- * Owner sửa venue. Nếu sửa các field quan trọng (name, address), có thể cân nhắc
- * đưa status về 'pending' để admin duyệt lại — ở đây giữ đơn giản, không tự reset status.
- */
+//tự động cập nhật trạng thái cơ sở sân về chờ tái duyệt (pending) khi sửa thông tin pháp lý
 const updateVenue = async (venue, updates) => {
   const legalIdentityFields = ['name', 'detailed_address', 'region', 'province', 'business_license_url'];
   const wasApproved = venue.status === 'approved';
@@ -335,9 +315,7 @@ const deleteVenue = async (venue) => {
   await venue.deleteOne();
 };
 
-/**
- * Admin duyệt hoặc từ chối venue.
- */
+// Admin phê duyệt hoặc từ chối hồ sơ cơ sở sân
 const reviewVenue = async (venueId, status) => {
   if (!['approved', 'rejected'].includes(status)) {
     const error = new Error("status phải là 'approved' hoặc 'rejected'");
@@ -353,9 +331,7 @@ const reviewVenue = async (venueId, status) => {
   return venue;
 };
 
-/**
- * Chủ sân cập nhật danh mục dụng cụ cho thuê tại sân (tự chủ thương mại, không cần hậu kiểm pháp lý)
- */
+//tự động cập nhật trạng thái cơ sở sân về chờ tái duyệt (pending) khi sửa thông tin pháp lý
 const updateVenueEquipmentCatalog = async (venue, equipmentList = []) => {
   if (!Array.isArray(equipmentList)) {
     const err = new Error('Danh sách dụng cụ cho thuê phải là mảng');
@@ -408,10 +384,7 @@ const updateVenueEquipmentCatalog = async (venue, equipmentList = []) => {
   return venue.equipment_catalog;
 };
 
-/**
- * Tính tồn kho dụng cụ còn trống thực tế theo khung giờ [start_time, end_time]
- * Hợp nhất cả kho bảo trì, phiếu thuê độc lập/POS (EquipmentRental) và đơn kèm đặt sân (Booking).
- */
+// Tính tồn kho dụng cụ khả dụng theo khung giờ đặt
 const getVenueEquipmentAvailability = async (venueIdOrSlug, startTimeStr, endTimeStr) => {
   const equipmentRentalService = require('./equipmentRentalService');
   const venue = await getVenueById(venueIdOrSlug);
@@ -428,9 +401,6 @@ const getVenueEquipmentAvailability = async (venueIdOrSlug, startTimeStr, endTim
   return equipmentRentalService.computeVenueEquipmentAvailability(venue, start, end);
 };
 
-/**
- * Danh sách venue đang chờ duyệt — dành cho Admin.
- */
 const listPendingVenues = async () => {
   return Venue.find({ status: 'pending' }).sort({ createdAt: 1 });
 };

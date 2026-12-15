@@ -32,7 +32,6 @@ router.get('/me', protect, getMe);
 router.put('/profile', protect, validate(updateProfileValidation), updateProfile);
 router.put('/change-password', protect, validate(changePasswordValidation), changePassword);
 
-// Password Reset Flow routes
 router.post('/forgot-password', authRateLimiter, validate(forgotPasswordValidation), forgotPassword);
 router.post('/verify-otp', authRateLimiter, validate(verifyOtpValidation), verifyResetOtp);
 router.post('/reset-password', authRateLimiter, validate(resetPasswordValidation), resetPassword);

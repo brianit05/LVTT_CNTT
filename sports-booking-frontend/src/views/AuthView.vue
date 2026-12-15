@@ -10,12 +10,10 @@ const route = useRoute()
 
 const isRegister = computed(() => route.name === 'register')
 
-// --- PASSWORD VISIBILITY TOGGLES ---
 const showLoginPassword = ref(false)
 const showRegisterPassword = ref(false)
 const showRegisterConfirmPassword = ref(false)
 
-// --- LOGIN STATE ---
 const loginForm = reactive({
   email: '',
   password: '',
@@ -32,7 +30,6 @@ async function handleLogin() {
   try {
     await auth.login(loginForm.email, loginForm.password, loginForm.rememberLogin)
 
-    // Nếu là Admin: Kích hoạt hiệu ứng Cánh cửa Tách đôi (Split-Door) và chuyển thẳng vào /admin
     if (auth.isAdmin) {
       isAdminSplitting.value = true
       setTimeout(() => {
@@ -41,7 +38,6 @@ async function handleLogin() {
       return
     }
 
-    // Người dùng thông thường: Chuyển hướng về trang đích hoặc Trang chủ
     router.push(route.query.redirect || { name: 'home' })
   } catch (err) {
     loginErrorMsg.value =
@@ -54,7 +50,6 @@ async function handleLogin() {
   }
 }
 
-// --- REGISTER STATE ---
 const registerForm = reactive({
   name: '',
   email: '',
@@ -82,7 +77,6 @@ function openPolicyModal(type) {
 onMounted(() => window.addEventListener('keydown', handleKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 
-// Xoá thông báo lỗi khi chuyển tab
 watch(isRegister, () => {
   loginErrorMsg.value = ''
   registerErrorMsg.value = ''
@@ -91,7 +85,6 @@ watch(isRegister, () => {
 async function handleRegister() {
   registerErrorMsg.value = ''
 
-  // 1. Kiểm tra Email
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
   const emailVal = registerForm.email.trim()
   if (!emailRegex.test(emailVal)) {
@@ -99,7 +92,6 @@ async function handleRegister() {
     return
   }
 
-  // 2. Kiểm tra Số điện thoại (Bắt đầu bằng 0, có đúng 10 chữ số)
   const phoneRegex = /^0\d{9}$/
   const phoneVal = registerForm.phone.trim()
   if (!phoneRegex.test(phoneVal)) {
@@ -107,7 +99,6 @@ async function handleRegister() {
     return
   }
 
-  // 3. Kiểm tra Mật khẩu (Từ 8 ký tự trở lên)
   if (registerForm.password.length < 8) {
     registerErrorMsg.value = 'Mật khẩu phải có độ dài từ 8 ký tự trở lên.'
     return
@@ -144,9 +135,6 @@ async function handleRegister() {
 
 <template>
   <AuthShell :is-admin-splitting="isAdminSplitting">
-    <!-- =======================================================
-         1. LOGIN FORM
-    ======================================================== -->
     <div v-if="!isRegister" key="login-form" class="auth-form-body">
       <div class="form-header">
         <div class="form-badge">
@@ -162,7 +150,6 @@ async function handleRegister() {
       </div>
 
       <form class="space-y-4" @submit.prevent="handleLogin">
-        <!-- Input Email -->
         <div class="form-group">
           <label for="login-email" class="form-label">Email</label>
           <div class="input-container">
@@ -184,7 +171,6 @@ async function handleRegister() {
           </div>
         </div>
 
-        <!-- Input Password -->
         <div class="form-group">
           <div class="flex items-center justify-between mb-1.5">
             <label for="login-password" class="form-label !mb-0">Mật khẩu</label>
@@ -225,7 +211,6 @@ async function handleRegister() {
           </div>
         </div>
 
-        <!-- Remember Me Checkbox -->
         <label class="remember-label">
           <input
             v-model="loginForm.rememberLogin"
@@ -235,13 +220,11 @@ async function handleRegister() {
           <span>Duy trì đăng nhập trên thiết bị này</span>
         </label>
 
-        <!-- Error Message -->
         <div v-if="loginErrorMsg" class="form-error-banner">
           <span class="error-icon">⚠️</span>
           <span>{{ loginErrorMsg }}</span>
         </div>
 
-        <!-- Submit Button -->
         <button type="submit" class="submit-btn" :disabled="loginLoading">
           <span v-if="loginLoading" class="btn-spinner"></span>
           <span>{{ loginLoading ? 'Đang xác thực...' : 'Đăng nhập vào hệ thống' }}</span>
@@ -251,7 +234,6 @@ async function handleRegister() {
         </button>
       </form>
 
-      <!-- Bottom Hint -->
       <div class="form-bottom-hint">
         <span>Chưa là thành viên?</span>
         <RouterLink to="/register" class="hint-link">
@@ -260,9 +242,6 @@ async function handleRegister() {
       </div>
     </div>
 
-    <!-- =======================================================
-         2. REGISTER FORM
-    ======================================================== -->
     <div v-else key="register-form" class="auth-form-body">
       <div class="form-header">
         <div class="form-badge">
@@ -279,7 +258,6 @@ async function handleRegister() {
 
       <form class="space-y-3.5" @submit.prevent="handleRegister">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <!-- Họ tên -->
           <div class="form-group">
             <label for="register-name" class="form-label">Họ và tên</label>
             <div class="input-container">
@@ -300,7 +278,6 @@ async function handleRegister() {
             </div>
           </div>
 
-          <!-- Email -->
           <div class="form-group">
             <label for="register-email" class="form-label">Địa chỉ Email</label>
             <div class="input-container">
@@ -323,7 +300,6 @@ async function handleRegister() {
           </div>
         </div>
 
-        <!-- Phone -->
         <div class="form-group">
           <label for="register-phone" class="form-label">Số điện thoại</label>
           <div class="input-container">
@@ -347,7 +323,6 @@ async function handleRegister() {
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <!-- Password -->
           <div class="form-group">
             <label for="register-password" class="form-label">Mật khẩu</label>
             <div class="input-container">
@@ -384,7 +359,6 @@ async function handleRegister() {
             </div>
           </div>
 
-          <!-- Confirm Password -->
           <div class="form-group">
             <label for="register-confirm-password" class="form-label">Xác nhận mật khẩu</label>
             <div class="input-container">
@@ -422,7 +396,6 @@ async function handleRegister() {
           </div>
         </div>
 
-        <!-- Terms agreement -->
         <label class="remember-label items-start !gap-2.5 pt-1">
           <input
             v-model="registerForm.acceptedTerms"
@@ -439,13 +412,11 @@ async function handleRegister() {
           </span>
         </label>
 
-        <!-- Error Message -->
         <div v-if="registerErrorMsg" class="form-error-banner">
           <span class="error-icon">⚠️</span>
           <span>{{ registerErrorMsg }}</span>
         </div>
 
-        <!-- Submit Button -->
         <button type="submit" class="submit-btn" :disabled="registerLoading">
           <span v-if="registerLoading" class="btn-spinner"></span>
           <span>{{ registerLoading ? 'Đang khởi tạo tài khoản...' : 'Tạo tài khoản PlayNEX' }}</span>
@@ -455,7 +426,6 @@ async function handleRegister() {
         </button>
       </form>
 
-      <!-- Bottom Hint -->
       <div class="form-bottom-hint">
         <span>Đã có tài khoản?</span>
         <RouterLink to="/login" class="hint-link">
@@ -464,9 +434,6 @@ async function handleRegister() {
       </div>
     </div>
 
-    <!-- =======================================================
-         POLICIES TELEPORT MODAL (ĐIỀU KHOẢN & QUYỀN LỢI)
-    ======================================================== -->
     <Teleport to="body">
       <Transition
         enter-active-class="transition duration-200 ease-out"
@@ -531,9 +498,6 @@ async function handleRegister() {
 </template>
 
 <style scoped>
-/* =========================================================
-   TOP SEGMENT SWITCHER
-========================================================= */
 .auth-segment-nav {
   display: flex;
   align-items: center;
@@ -568,10 +532,6 @@ async function handleRegister() {
   color: #0f172a;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
 }
-
-/* =========================================================
-   FORM HEADER
-========================================================= */
 .auth-form-body {
   width: 100%;
 }
@@ -636,10 +596,6 @@ async function handleRegister() {
   color: #64748b;
   line-height: 1.5;
 }
-
-/* =========================================================
-   INPUT CONTROLS & ICONS
-========================================================= */
 .form-group {
   display: flex;
   flex-direction: column;
@@ -714,10 +670,6 @@ async function handleRegister() {
 .password-toggle-btn:hover {
   color: #334155;
 }
-
-/* =========================================================
-   CHECKBOX & MISC
-========================================================= */
 .remember-label {
   display: flex;
   align-items: center;
@@ -764,10 +716,6 @@ async function handleRegister() {
 .inline-policy-btn:hover {
   color: #7ca811;
 }
-
-/* =========================================================
-   ERROR BANNER
-========================================================= */
 .form-error-banner {
   display: flex;
   align-items: center;
@@ -784,10 +732,6 @@ async function handleRegister() {
 .error-icon {
   font-size: 0.95rem;
 }
-
-/* =========================================================
-   SUBMIT BUTTON
-========================================================= */
 .submit-btn {
   width: 100%;
   display: inline-flex;
@@ -841,10 +785,6 @@ async function handleRegister() {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
-
-/* =========================================================
-   BOTTOM HINT
-========================================================= */
 .form-bottom-hint {
   margin-top: 1.5rem;
   display: flex;
@@ -865,10 +805,6 @@ async function handleRegister() {
   color: #7ca811;
   text-decoration: underline;
 }
-
-/* =========================================================
-   POLICY MODAL OVERLAY & CARD
-========================================================= */
 .policy-modal-overlay {
   position: fixed;
   inset: 0;

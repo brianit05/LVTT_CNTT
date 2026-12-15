@@ -14,7 +14,6 @@ const startServer = async () => {
   await connectDB();
   await backfillVenueSlugs();
 
-  // Tạo HTTP server và attach Socket.io
   const server = http.createServer(app);
   const io = socketIO(server, {
     cors: {
@@ -23,13 +22,10 @@ const startServer = async () => {
     },
   });
 
-  // Gán io instance cho notification service
   notificationService.setIO(io);
 
-  // Khởi tạo các Socket Event Handlers module hóa
   initSockets(io);
 
-  // Tiến trình nền định kỳ mỗi 60 giây tự động giải phóng sân giữ chỗ VNPay quá hạn theo cấu hình SystemSetting
   await expireStaleUnpaidBookings().catch(() => {});
   const holdCleanupTimer = setInterval(() => {
     expireStaleUnpaidBookings().catch((err) => {

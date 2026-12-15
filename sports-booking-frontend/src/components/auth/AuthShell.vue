@@ -19,7 +19,6 @@ const props = defineProps({
 
 const isRegister = computed(() => route.name === 'register')
 
-// Real stats fetched from Backend
 const stats = ref({
   usersCount: 0,
   venuesCount: 0,
@@ -50,7 +49,6 @@ onMounted(() => {
 
 <template>
   <main class="auth-page">
-    <!-- Background Ambient Glow & Geometric Field Lines -->
     <div class="auth-bg-ambient auth-bg-ambient-1"></div>
     <div class="auth-bg-ambient auth-bg-ambient-2"></div>
     <div class="court-lines-pattern" aria-hidden="true">
@@ -65,7 +63,6 @@ onMounted(() => {
       </svg>
     </div>
 
-    <!-- Main Auth Card Container (Clip outer border-radius) -->
     <section
       class="auth-shell"
       :class="{
@@ -73,17 +70,12 @@ onMounted(() => {
         'auth-shell-admin-splitting': props.isAdminSplitting
       }"
     >
-      <!-- =====================================================
-           FORM PANEL (Bên Form Nhập Liệu)
-      ====================================================== -->
       <div class="auth-form-side">
         <div class="auth-form-inner">
-          <!-- Mobile logo -->
           <RouterLink to="/" class="auth-mobile-logo" title="Trang chủ PlayNEX">
             <img :src="props.logoSrc" alt="PlayNEX" class="auth-mobile-logo-image" />
           </RouterLink>
 
-          <!-- Animated form container -->
           <Transition name="auth-form" mode="out-in">
             <div :key="route.name" class="auth-form-content">
               <slot />
@@ -92,21 +84,15 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- =====================================================
-           PROMO / HERO PANEL (Bên Banner Thể Thao Độc Đáo)
-      ====================================================== -->
       <aside class="auth-promo-side">
-        <!-- Ambient Glow & Orbits inside Promo -->
         <div class="promo-ambient promo-ambient-1"></div>
         <div class="promo-ambient promo-ambient-2"></div>
 
-        <!-- Sport Geometric Vectors -->
         <div class="sport-court-art" aria-hidden="true">
           <div class="court-circle"></div>
           <div class="court-corner-arc"></div>
         </div>
 
-        <!-- Top Header: Logo + Live Pulse -->
         <div class="promo-top-header">
           <RouterLink to="/" class="promo-logo" title="PlayNEX Home">
             <img :src="props.logoSrc" alt="PlayNEX" class="promo-logo-image" />
@@ -117,10 +103,8 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Dynamic Promo Content Switch -->
         <div class="promo-content-wrapper">
           <Transition name="promo-copy" mode="out-in">
-            <!-- 1. LOGIN PROMO STATE (Hiển thị khi ở trang Đăng nhập) -->
             <div v-if="!isRegister" key="login-promo" class="promo-copy">
               <div class="promo-eyebrow">
                 <span>PLAYNEX COMMUNITY</span>
@@ -137,7 +121,6 @@ onMounted(() => {
 
              
 
-              <!-- Feature Highlights -->
               <div class="promo-pills-list">
                 <div class="promo-pill">
                   <span class="pill-check">✓</span>
@@ -153,7 +136,6 @@ onMounted(() => {
                 </div>
               </div>
 
-              <!-- CTA Switcher Button -->
               <div class="promo-action-box">
                 <RouterLink to="/register" class="promo-cta-btn">
                   <span>Tạo tài khoản mới</span>
@@ -165,7 +147,6 @@ onMounted(() => {
               </div>
             </div>
 
-            <!-- 2. REGISTER PROMO STATE (Hiển thị khi ở trang Đăng ký) -->
             <div v-else key="register-promo" class="promo-copy">
               <div class="promo-eyebrow">
                 <span>CHÀO MỪNG THÀNH VIÊN MỚI</span>
@@ -180,7 +161,6 @@ onMounted(() => {
                 Đăng nhập để xem lịch đặt sân cá nhân, quản lý đội thi đấu và nhận các thông báo trận cầu sắp diễn ra.
               </p>
 
-              <!-- Community Metric Badge: Dữ liệu thật từ Database -->
               <div class="promo-stats-grid">
                 <div class="stat-mini-box">
                   <div class="stat-num">
@@ -202,7 +182,6 @@ onMounted(() => {
                 </div>
               </div>
 
-              <!-- Feature Highlights -->
               <div class="promo-pills-list">
                 <div class="promo-pill">
                   <span class="pill-check">✓</span>
@@ -218,7 +197,6 @@ onMounted(() => {
                 </div>
               </div>
 
-              <!-- CTA Switcher Button -->
               <div class="promo-action-box">
                 <RouterLink to="/login" class="promo-cta-btn promo-cta-btn--reverse">
                   <svg class="cta-arrow cta-arrow--back" viewBox="0 0 20 20" fill="currentColor">
@@ -239,9 +217,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* =========================================================
-   PAGE CONTAINER & BACKGROUND
-========================================================= */
 .auth-page {
   position: relative;
   min-height: 100vh;
@@ -286,11 +261,6 @@ onMounted(() => {
   pointer-events: none;
   opacity: 0.7;
 }
-
-/* =========================================================
-   MAIN CARD SHELL (DUAL-PANEL WITH INDEPENDENT DOOR PANELS)
-   Không đặt nền/viền ở container ngoài để khi mở cửa không bị sót lại khung đen
-========================================================= */
 .auth-shell {
   position: relative;
   z-index: 10;
@@ -303,10 +273,6 @@ onMounted(() => {
   border: none;
   box-shadow: none;
 }
-
-/* =========================================================
-   FORM SIDE (Cánh Cửa Form)
-========================================================= */
 .auth-form-side {
   position: relative;
   z-index: 20;
@@ -342,10 +308,6 @@ onMounted(() => {
   height: auto;
   object-fit: contain;
 }
-
-/* =========================================================
-   PROMO SIDE (Cánh Cửa Banner)
-========================================================= */
 .auth-promo-side {
   position: relative;
   z-index: 30;
@@ -367,10 +329,6 @@ onMounted(() => {
   will-change: transform;
   transition: transform 700ms cubic-bezier(0.77, 0, 0.18, 1);
 }
-
-/* =========================================================
-   SLIDE STATES (WHEN IN REGISTER MODE)
-========================================================= */
 .auth-shell-register .auth-promo-side {
   transform: translateX(-100%);
   border-radius: 2rem 0 0 2rem;
@@ -384,10 +342,6 @@ onMounted(() => {
   border-right: 1px solid rgba(191, 236, 75, 0.15);
   border-left: none;
 }
-
-/* =========================================================
-   PROMO INNER ELEMENTS
-========================================================= */
 .promo-ambient {
   position: absolute;
   border-radius: 50%;
@@ -410,8 +364,6 @@ onMounted(() => {
   left: -40px;
   background: rgba(75, 122, 138, 0.2);
 }
-
-/* Sports Court Vector Geometry in Background */
 .sport-court-art {
   position: absolute;
   inset: 0;
@@ -440,8 +392,6 @@ onMounted(() => {
   bottom: -60px;
   left: -60px;
 }
-
-/* Top Header */
 .promo-top-header {
   position: relative;
   z-index: 5;
@@ -484,8 +434,6 @@ onMounted(() => {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.4; transform: scale(0.85); }
 }
-
-/* Promo Body */
 .promo-content-wrapper {
   position: relative;
   z-index: 5;
@@ -536,8 +484,6 @@ onMounted(() => {
   line-height: 1.65;
   max-width: 400px;
 }
-
-/* Feature Mockup Card in Promo */
 .promo-feature-card {
   display: flex;
   align-items: center;
@@ -589,8 +535,6 @@ onMounted(() => {
   background: rgba(191, 236, 75, 0.2);
   color: #bfec4b;
 }
-
-/* Stats Grid for Register Mode */
 .promo-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -620,8 +564,6 @@ onMounted(() => {
   color: rgba(226, 232, 240, 0.65);
   font-weight: 500;
 }
-
-/* Pills list */
 .promo-pills-list {
   display: flex;
   flex-direction: column;
@@ -649,8 +591,6 @@ onMounted(() => {
   font-size: 0.65rem;
   font-weight: 800;
 }
-
-/* Promo CTA Switcher */
 .promo-action-box {
   display: flex;
   align-items: center;
@@ -711,8 +651,6 @@ onMounted(() => {
   font-size: 0.72rem;
   color: rgba(148, 163, 184, 0.75);
 }
-
-/* Bottom Bar */
 .promo-bottom-bar {
   position: relative;
   z-index: 5;
@@ -726,10 +664,6 @@ onMounted(() => {
   letter-spacing: 0.14em;
   color: rgba(148, 163, 184, 0.45);
 }
-
-/* =========================================================
-   CONTENT TRANSITIONS
-========================================================= */
 .auth-form-enter-active,
 .auth-form-leave-active,
 .promo-copy-enter-active,
@@ -750,10 +684,6 @@ onMounted(() => {
   opacity: 0;
   transform: translateX(-30px);
 }
-
-/* =========================================================
-   RESPONSIVE LAYOUT
-========================================================= */
 @media (max-width: 960px) {
   .auth-shell {
     grid-template-columns: 1fr;
@@ -792,8 +722,6 @@ onMounted(() => {
     padding: 2rem 1.25rem;
   }
 }
-
-/* Reduce motion accessibility */
 @media (prefers-reduced-motion: reduce) {
   .auth-shell,
   .auth-form-side,
@@ -805,18 +733,12 @@ onMounted(() => {
     animation: none;
   }
 }
-
-/* =========================================================
-   HIỆU ỨNG MỞ CỬA TỪ GIỮA SANG 2 BÊN (DOORS OPENING)
-========================================================= */
 .auth-shell-admin-splitting {
   overflow: visible !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
 }
-
-/* Cửa bên trái (Form ở login) trượt dạt hẳn ra ngoài màn hình */
 .auth-shell:not(.auth-shell-register).auth-shell-admin-splitting .auth-form-side {
   transform: translate3d(-130%, 0, 0) !important;
   opacity: 0.9 !important;
@@ -824,8 +746,6 @@ onMounted(() => {
   transition: transform 0.65s cubic-bezier(0.4, 0, 0.15, 1) !important;
   pointer-events: none;
 }
-
-/* Cửa bên phải (Banner ở login) trượt dạt hẳn ra ngoài màn hình */
 .auth-shell:not(.auth-shell-register).auth-shell-admin-splitting .auth-promo-side {
   transform: translate3d(130%, 0, 0) !important;
   opacity: 0.9 !important;
@@ -833,8 +753,6 @@ onMounted(() => {
   transition: transform 0.65s cubic-bezier(0.4, 0, 0.15, 1) !important;
   pointer-events: none;
 }
-
-/* Trường hợp đăng ký */
 .auth-shell-register.auth-shell-admin-splitting .auth-promo-side {
   transform: translate3d(-130%, 0, 0) !important;
   transition: transform 0.65s cubic-bezier(0.4, 0, 0.15, 1) !important;

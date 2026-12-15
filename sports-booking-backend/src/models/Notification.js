@@ -85,7 +85,6 @@ const notificationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Index để nhanh chóng lấy unread notifications
 notificationSchema.index({ isRead: 1, createdAt: -1 });
 notificationSchema.index({ user_id: 1, isRead: 1, createdAt: -1 });
 

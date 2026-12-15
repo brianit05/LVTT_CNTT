@@ -26,7 +26,6 @@ const getUser = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
     }
 
-    // 1. Nếu là tài khoản Admin: Chế độ riêng tư, không công khai thông tin chi tiết
     if (user.role === 'admin') {
       return res.json({
         success: true,
@@ -43,7 +42,6 @@ const getUser = async (req, res, next) => {
       });
     }
 
-    // 2. Thống kê bài đăng, số lần đặt sân (loại trừ đơn POS vãng lai & gom theo lần giao dịch group_id), số đánh giá & lịch sử uy tín
     const [postCount, userBookingsRaw, ratingCount, venues] = await Promise.all([
       Post.countDocuments({ user_id: user._id }),
       Booking.find({ user_id: user._id, is_walk_in: { $ne: true } })
@@ -74,7 +72,6 @@ const getUser = async (req, res, next) => {
         !['owner', 'admin'].includes(b.cancelled_by || '')
     ).length;
 
-    // 3. Quan hệ bạn bè (nếu người xem đang đăng nhập)
     let friendship = null;
     if (req.user && id(req.user._id) !== id(user._id)) {
       friendship = await Friendship.findOne({
@@ -85,7 +82,6 @@ const getUser = async (req, res, next) => {
       });
     }
 
-    // 4. Tính toán Phân hạng Thành viên / Đối tác & Chỉ số Uy tín thực tế
     const isOwner = user.role === 'owner';
     let membershipTier;
     if (isOwner) {
@@ -203,7 +199,6 @@ const reviewFriend = async (req, res, next) => {
 const messages = async (req, res, next) => {
   try {
     if (!(await areFriends(req.user._id, req.params.userId))) return res.status(403).json({ message: 'Bạn chỉ có thể chat với bạn bè' });
-    // Lấy 200 tin nhắn mới nhất rồi đảo chiều theo thứ tự thời gian tăng dần
     const recentDesc = await Message.find({
       $or: [
         { sender_id: req.user._id, recipient_id: req.params.userId },
@@ -232,7 +227,6 @@ const sendMessage = async (req, res, next) => {
       image_url: req.body.image_url || '',
     });
 
-    // Phát tin nhắn thời gian thực qua Socket.IO đến phòng chat chung & kênh cá nhân của người nhận
     const io = notificationService.getIO();
     if (io) {
       const dmRoom = buildDirectRoomId(req.user._id, req.params.userId);

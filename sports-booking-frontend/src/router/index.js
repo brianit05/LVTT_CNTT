@@ -32,7 +32,6 @@ const routes = [
     meta: { requiresAuth: true },
   },
 
-  // --- Payment Gateway Clean Routes ---
   {
     path: '/payment/checkout/:id',
     name: 'vnpay-checkout',
@@ -56,7 +55,6 @@ const routes = [
     meta: { hideHeaderFooter: true, layout: 'auth' },
   },
 
-  // --- User Profile ---
   {
     path: '/profile',
     name: 'profile',
@@ -64,7 +62,6 @@ const routes = [
     meta: { requiresAuth: true },
   },
 
-  // --- Canonical Owner Namespace (/owner/...) ---
   {
     path: '/owner',
     redirect: '/owner/dashboard',
@@ -130,7 +127,6 @@ const routes = [
     },
   },
 
-  // --- Canonical Admin Namespace (/admin/...) ---
   {
     path: '/admin',
     name: 'admin-dashboard',
@@ -167,7 +163,6 @@ const routes = [
   { path: '/admin/reviews', name: 'admin-reviews', component: () => import('../views/AdminSystemView.vue'), meta: adminMeta },
   { path: '/admin/reviews/:id', name: 'admin-reviews-detail', component: () => import('../views/AdminSystemView.vue'), meta: adminMeta },
   { path: '/admin/settings', name: 'admin-settings', component: () => import('../views/AdminSystemView.vue'), meta: adminMeta },
-  // Legacy /admin/ratings redirects
   { path: '/admin/ratings/pending', redirect: '/admin/reviews' },
   { path: '/admin/ratings', redirect: '/admin/reviews' },
   { path: '/admin/ratings/:id', redirect: (to) => `/admin/reviews/${to.params.id}` },
@@ -204,7 +199,6 @@ router.beforeEach(async (to) => {
       await auth.refreshUser()
       hasOwnerRole = auth.isOwner || auth.isAdmin || auth.user?.profile?.role === 'owner' || auth.user?.profile?.role === 'admin'
     } catch {
-      // ignore
     }
   }
 

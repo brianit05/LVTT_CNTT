@@ -2,11 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-
-/* =========================================================
-   BASE
-   ========================================================= */
-
 @layer base {
 
   body {
@@ -19,8 +14,6 @@
   h4 {
     @apply font-display;
   }
-
-  /* Focus visible rõ ràng cho accessibility */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
@@ -31,18 +24,7 @@
   }
 }
 
-
-/* =========================================================
-   COMPONENTS
-   ========================================================= */
-
 @layer components {
-
-  /* =======================================================
-     BOOKING TIME SLOT
-     "Đèn pha" khung giờ đặt sân —
-     signature element của toàn bộ giao diện
-     ======================================================= */
 
   .slot-light {
     @apply relative flex flex-col items-center justify-center
@@ -96,11 +78,6 @@
       cursor-not-allowed
       opacity-70;
   }
-
-
-  /* =======================================================
-     BUTTONS
-     ======================================================= */
 
   .btn-primary {
     @apply inline-flex items-center justify-center
@@ -165,11 +142,6 @@
       hover:bg-white;
   }
 
-
-  /* =======================================================
-     INPUT
-     ======================================================= */
-
   .input-field {
     @apply w-full
       rounded-[1.35rem]
@@ -190,11 +162,6 @@
       duration-200
       shadow-[0_10px_24px_-18px_rgba(15,23,42,0.45)];
   }
-
-
-  /* =======================================================
-     CARDS
-     ======================================================= */
 
   .card {
     @apply rounded-[2rem]
@@ -234,11 +201,6 @@
       backdrop-blur-sm;
   }
 
-
-  /* =======================================================
-     BADGES / PILLS
-     ======================================================= */
-
   .hero-badge {
     @apply inline-flex items-center
       rounded-full
@@ -270,10 +232,6 @@
       text-slate-600;
   }
 
-/* =========================================================
-   PLAYNEX UNIVERSAL PAGE HERO
-   ========================================================= */
-
 .page-hero {
   @apply relative overflow-hidden;
   min-height: 430px;
@@ -286,10 +244,6 @@
 .page-hero-inner {
   @apply relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-16;
 }
-
-/* =========================================================
-   BACKGROUND GLOW
-   ========================================================= */
 
 .page-hero-glow {
   position: absolute;
@@ -314,17 +268,9 @@
   background: rgba(63, 127, 141, 0.3);
 }
 
-/* =========================================================
-   CONTENT
-   ========================================================= */
-
 .page-hero-content {
   @apply flex flex-col items-start;
 }
-
-/* =========================================================
-   BADGE
-   ========================================================= */
 
 .page-hero-badge {
   @apply inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[0.65rem] font-bold uppercase tracking-[0.25em];
@@ -341,25 +287,13 @@
   box-shadow: 0 0 10px rgba(191, 236, 75, 0.8);
 }
 
-/* =========================================================
-   TITLE
-   ========================================================= */
-
 .page-hero-title {
   @apply mt-5 max-w-2xl font-display text-5xl font-bold leading-[0.95] tracking-tight text-white sm:text-6xl lg:text-7xl;
 }
 
-/* =========================================================
-   DESCRIPTION
-   ========================================================= */
-
 .page-hero-description {
   @apply mt-6 max-w-xl font-body text-sm leading-7 text-slate-300 sm:text-base;
 }
-
-/* =========================================================
-   ACTIONS
-   ========================================================= */
 
 .page-hero-actions {
   @apply mt-7 flex flex-wrap items-center gap-3;
@@ -395,10 +329,6 @@
   transform: translateX(3px);
 }
 
-/* =========================================================
-   FEATURES
-   ========================================================= */
-
 .page-hero-features {
   @apply mt-7 flex flex-wrap gap-x-5 gap-y-2;
 }
@@ -411,10 +341,6 @@
   color: #bfee4b;
   font-weight: 700;
 }
-
-/* =========================================================
-   IMAGE
-   ========================================================= */
 
 .page-hero-media {
   @apply relative overflow-hidden rounded-[2rem] border border-white/10;
@@ -443,9 +369,6 @@
       rgba(2, 12, 18, 0.85) 100%
     );
 }
-/* =========================================================
-   COMMUNITY PAGE
-   ========================================================= */
 
 .community-page {
   min-height: 100vh;
@@ -453,11 +376,6 @@
   color: #f7f8ee;
   padding-bottom: 4rem;
 }
-
-
-/* =========================================================
-   COMMUNITY HERO
-   ========================================================= */
 
 .community-hero {
   min-height: 250px;
@@ -545,11 +463,6 @@
   line-height: 1.8;
 }
 
-
-/* =========================================================
-   HERO CARD
-   ========================================================= */
-
 .community-hero-card {
   display: flex;
   flex-direction: column;
@@ -604,11 +517,6 @@
   line-height: 1.2;
 }
 
-
-/* =========================================================
-   HERO STATS
-   ========================================================= */
-
 .community-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -643,19 +551,9 @@
   font-size: 0.72rem;
 }
 
-
-/* =========================================================
-   COMMUNITY WRAPPER
-   ========================================================= */
-
 .community-wrap {
   margin-top: 1.2rem;
 }
-
-
-/* =========================================================
-   COMMUNITY TOP
-   ========================================================= */
 
 .community-top {
   display: flex;
@@ -683,11 +581,6 @@
   font-size: 0.8rem;
   line-height: 2;
 }
-
-
-/* =========================================================
-   BUTTONS
-   ========================================================= */
 
 .primary,
 .post-actions button,
@@ -726,11 +619,6 @@
   cursor: not-allowed;
 }
 
-
-/* =========================================================
-   POST FORM / POST CARD
-   ========================================================= */
-
 .post-form,
 .post-card {
   margin-top: 1.1rem;
@@ -760,11 +648,6 @@
   font-size: 0.8rem;
   line-height: 2;
 }
-
-
-/* =========================================================
-   FORM
-   ========================================================= */
 
 .post-form label,
 .filter-sidebar label {
@@ -810,11 +693,6 @@
   font: inherit;
 }
 
-
-/* =========================================================
-   FEED LAYOUT
-   ========================================================= */
-
 .feed-layout {
   display: grid;
   grid-template-columns: 235px minmax(0, 1fr);
@@ -823,11 +701,6 @@
 
   margin-top: 1.2rem;
 }
-
-
-/* =========================================================
-   FILTER SIDEBAR
-   ========================================================= */
 
 .filter-sidebar {
   position: sticky;
@@ -869,11 +742,6 @@
   font-weight: 900;
 }
 
-
-/* =========================================================
-   FEED RESULTS
-   ========================================================= */
-
 .feed-results-head {
   padding: 0.15rem 0 0.1rem;
 }
@@ -895,11 +763,6 @@
 .post-card {
   margin: 0;
 }
-
-
-/* =========================================================
-   POST META
-   ========================================================= */
 
 .post-meta {
   display: flex;
@@ -932,11 +795,6 @@
   color: #c7f36b;
 }
 
-
-/* =========================================================
-   AVATAR
-   ========================================================= */
-
 .author-avatar,
 .modal-avatar {
   display: flex;
@@ -965,11 +823,6 @@
 
   object-fit: cover;
 }
-
-
-/* =========================================================
-   POST CONTENT
-   ========================================================= */
 
 .post-meta small {
   color: #aeb5a6;
@@ -1009,11 +862,6 @@
   line-height: 2;
 }
 
-
-/* =========================================================
-   TAGS
-   ========================================================= */
-
 .tags {
   display: flex;
   flex-wrap: wrap;
@@ -1033,11 +881,6 @@
 
   font-size: 0.68rem;
 }
-
-
-/* =========================================================
-   POST ACTIONS
-   ========================================================= */
 
 .post-actions {
   display: flex;
@@ -1072,11 +915,6 @@
   background: #c7f36b;
   color: #152013;
 }
-
-
-/* =========================================================
-   PANEL / REQUEST / COMMENT
-   ========================================================= */
 
 .panel {
   margin-top: 1rem;
@@ -1130,11 +968,6 @@
   padding: 0.5rem 0.8rem;
 }
 
-
-/* =========================================================
-   NOTICE / ERROR
-   ========================================================= */
-
 .notice {
   padding: 1rem;
 
@@ -1144,11 +977,6 @@
 .error {
   color: #ff9ba7;
 }
-
-
-/* =========================================================
-   USER MODAL
-   ========================================================= */
 
 .user-modal-backdrop {
   position: fixed;
@@ -1214,11 +1042,6 @@
   font-size: 0.8rem;
 }
 
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
-
 @media (max-width: 760px) {
 
   .community-hero {
@@ -1255,9 +1078,6 @@
     position: static;
   }
 }
-/* =========================================================
-   RATING
-   ========================================================= */
 
 .page-hero-rating {
   @apply absolute right-4 top-4 flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-2 text-white backdrop-blur-md;
@@ -1283,10 +1103,6 @@
   color: rgb(148 163 184);
   font-size: 0.6rem;
 }
-
-/* =========================================================
-   IMAGE CARD
-   ========================================================= */
 
 .page-hero-image-card {
   @apply absolute bottom-4 left-4 right-4 rounded-2xl border border-white/10 bg-slate-950/80 p-4 backdrop-blur-md;
@@ -1328,10 +1144,6 @@
   @apply text-[0.6rem] text-slate-400;
 }
 
-/* =========================================================
-   PLACEHOLDER
-   ========================================================= */
-
 .page-hero-placeholder {
   @apply flex h-[315px] items-center justify-center rounded-[2rem] border border-white/10 bg-white/5;
 }
@@ -1343,10 +1155,6 @@
 .page-hero-placeholder > span {
   @apply absolute mt-40 font-display text-sm font-semibold tracking-[0.3em] text-slate-500;
 }
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 1023px) {
   .page-hero {
@@ -1398,9 +1206,6 @@
     @apply flex-1;
   }
 }
-/* =========================================================
-   SEARCH VIEW
-   ========================================================= */
 
 .search-filter-section {
   @apply relative z-20 -mt-8 pb-8;
@@ -1495,10 +1300,6 @@
   @apply border-[#c7f36b]/50 bg-[#c7f36b]/10 text-[#dff78f];
 }
 
-/* =========================================================
-   SEARCH CONTENT
-   ========================================================= */
-
 .search-content {
   @apply pb-20 pt-8;
   background:
@@ -1538,20 +1339,11 @@
 .results-count span {
   @apply text-xs uppercase tracking-wider text-slate-300;
 }
-/* =========================================================
-   PLAYNEX SEARCH RESULT
-   WHITE BACKGROUND + DARK VENUE CARDS
-   ========================================================= */
 
 .search-content {
   @apply pb-24 pt-10;
   background: #eeeeee;
 }
-
-
-/* =========================================================
-   VENUE LIST
-   ========================================================= */
 
 .venue-list {
   display: flex;
@@ -1559,19 +1351,9 @@
   gap: 3.75rem;
 }
 
-
-/* =========================================================
-   VENUE SECTION
-   ========================================================= */
-
 .venue-section {
   width: 100%;
 }
-
-
-/* =========================================================
-   SECTION HEADER
-   ========================================================= */
 
 .venue-section-heading {
   @apply mb-5 flex items-center justify-between;
@@ -1584,14 +1366,6 @@
   align-items: center;
   gap: 0.7rem;
 }
-
-
-/* SPORT ICON */
-
-
-
-
-/* TITLE */
 
 .venue-section-title {
   margin: 0;
@@ -1606,9 +1380,6 @@
 
   color: #4d901e;
 }
-
-
-/* COUNT */
 
 .venue-section-count {
   display: inline-flex;
@@ -1626,11 +1397,6 @@
   font-size: 0.68rem;
   font-weight: 700;
 }
-
-
-/* =========================================================
-   SCROLL HINT
-   ========================================================= */
 
 .venue-section-scroll-hint {
   display: flex;
@@ -1660,11 +1426,6 @@
     0 5px 15px rgba(15, 23, 42, 0.06);
 }
 
-
-/* =========================================================
-   HORIZONTAL CARDS
-   ========================================================= */
-
 .venue-group-row {
   display: flex;
 
@@ -1693,11 +1454,6 @@
   background: #d1d5db;
 }
 
-
-/* =========================================================
-   DARK VENUE CARD
-   ========================================================= */
-
 .venue-card {
   position: relative;
 
@@ -1725,19 +1481,11 @@
     border-color 220ms ease;
 }
 
-
-/*
- * Giống kích thước card trong hình mẫu
- */
-
 .venue-card-inline {
   width: 17.75rem;
   min-width: 17.75rem;
   max-width: 17.75rem;
 }
-
-
-/* HOVER */
 
 .venue-card:hover {
   transform: translateY(-4px);
@@ -1747,11 +1495,6 @@
   box-shadow:
     0 20px 38px rgba(15, 23, 42, 0.18);
 }
-
-
-/* =========================================================
-   CARD IMAGE
-   ========================================================= */
 
 .venue-card-image-wrapper {
   position: relative;
@@ -1777,9 +1520,6 @@
   transform: scale(1.06);
 }
 
-
-/* IMAGE DARK GRADIENT */
-
 .venue-card-gradient {
   position: absolute;
 
@@ -1795,11 +1535,6 @@
       rgba(15, 15, 15, 0.92) 100%
     );
 }
-
-
-/* =========================================================
-   HOT / NEW BADGE
-   ========================================================= */
 
 .venue-card-badge {
   position: absolute;
@@ -1830,11 +1565,6 @@
     0 5px 15px rgba(191, 238, 75, 0.2);
 }
 
-
-/* =========================================================
-   FAVORITE
-   ========================================================= */
-
 .venue-card-favorite {
   position: absolute;
 
@@ -1861,11 +1591,6 @@
   backdrop-filter: blur(8px);
 }
 
-
-/* =========================================================
-   SPORT TAG
-   ========================================================= */
-
 .venue-card-sport {
   position: absolute;
 
@@ -1888,11 +1613,6 @@
   backdrop-filter: blur(8px);
 }
 
-
-/* =========================================================
-   CARD CONTENT
-   ========================================================= */
-
 .venue-card-content {
   min-height: 6.5rem;
 
@@ -1905,11 +1625,6 @@
       #1d1d1d 100%
     );
 }
-
-
-/* =========================================================
-   TITLE
-   ========================================================= */
 
 .venue-card-heading {
   display: block;
@@ -1930,11 +1645,6 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-
-
-/* =========================================================
-   LOCATION
-   ========================================================= */
 
 .venue-card-location {
   display: flex;
@@ -1967,11 +1677,6 @@
   text-overflow: ellipsis;
 }
 
-
-/* =========================================================
-   CARD BOTTOM
-   ========================================================= */
-
 .venue-card-bottom {
   display: flex;
 
@@ -1983,11 +1688,6 @@
 
   margin-top: 0.7rem;
 }
-
-
-/* =========================================================
-   RATING
-   ========================================================= */
 
 .venue-rating-inline {
   display: flex;
@@ -2019,11 +1719,6 @@
   font-size: 0.55rem;
 }
 
-
-/* =========================================================
-   PRICE
-   ========================================================= */
-
 .venue-price {
   display: flex;
 
@@ -2048,11 +1743,6 @@
   font-size: 0.55rem;
 }
 
-
-/* =========================================================
-   EMPTY
-   ========================================================= */
-
 .venue-section-empty {
   padding: 2rem;
 
@@ -2072,11 +1762,6 @@
 
   font-size: 0.8rem;
 }
-
-
-/* =========================================================
-   VIEW MORE
-   ========================================================= */
 
 .venue-section-footer {
   margin-top: 0.75rem;
@@ -2112,11 +1797,6 @@
   transform: translateX(2px);
 }
 
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
-
 @media (max-width: 768px) {
 
   .venue-list {
@@ -2142,7 +1822,6 @@
   }
 }
 
-
 @media (max-width: 480px) {
 
   .search-content {
@@ -2167,9 +1846,6 @@
     max-width: 15.5rem;
   }
 }
-/* =========================================================
-   FIX: VENUE SECTION HEADER - ALWAYS LEFT
-   ========================================================= */
 
 .venue-section .venue-section-heading {
   display: flex !important;
@@ -2208,9 +1884,6 @@
 
   text-align: left !important;
 }
-/* =========================================================
-   STATS
-   ========================================================= */
 
 .results-stats {
   @apply mt-8 grid gap-3 sm:grid-cols-3;
@@ -2236,10 +1909,6 @@
 .result-stat-description {
   @apply mt-1 block text-xs text-slate-300;
 }
-
-/* =========================================================
-   VENUE GRID
-   ========================================================= */
 
 .venue-grid {
   @apply mt-8 grid gap-6 sm:grid-cols-2 xl:grid-cols-3;
@@ -2403,10 +2072,6 @@
   @apply inline-flex items-center gap-2;
 }
 
-/* =========================================================
-   LOADING
-   ========================================================= */
-
 .search-state {
   @apply flex min-h-64 flex-col items-center justify-center gap-4 rounded-[2rem] border border-white/10 bg-white/10 p-10 shadow-[0_20px_50px_-30px_rgba(0,0,0,0.55)] backdrop-blur-2xl;
 }
@@ -2430,10 +2095,6 @@
   }
 }
 
-/* =========================================================
-   ERROR
-   ========================================================= */
-
 .search-error {
   @apply mt-8 flex flex-wrap items-center gap-4 rounded-[1.75rem] border border-white/10 bg-slate-950/60 p-5 shadow-[0_20px_50px_-34px_rgba(0,0,0,0.55)] backdrop-blur-2xl;
 }
@@ -2454,10 +2115,6 @@
   @apply ml-auto rounded-xl bg-gradient-to-r from-slate-950 to-slate-900 px-4 py-2 text-sm font-semibold text-white;
 }
 
-/* =========================================================
-   EMPTY
-   ========================================================= */
-
 .empty-results {
   @apply flex min-h-80 flex-col items-center justify-center rounded-[2rem] border border-white/10 bg-slate-950/55 text-center shadow-[0_20px_50px_-34px_rgba(0,0,0,0.55)] backdrop-blur-2xl;
 }
@@ -2477,10 +2134,6 @@
 .empty-results .btn-primary {
   @apply mt-5;
 }
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 640px) {
   .search-filter-section {
@@ -2515,9 +2168,6 @@
     @apply grid-cols-1;
   }
 }
-/* =========================================================
-   REDUCE MOTION
-   ========================================================= */
 
 @media (prefers-reduced-motion: reduce) {
   .page-hero-image,
@@ -2526,9 +2176,6 @@
     transition: none;
   }
 }
-  /* =======================================================
-     FORM / AUTH
-     ======================================================= */
 
   .glass-input {
     @apply input-field bg-white/80 backdrop-blur-sm;
@@ -2576,11 +2223,6 @@
       text-slate-500;
   }
 
-
-  /* =======================================================
-     SECTION HEADING
-     ======================================================= */
-
   .section-heading {
     @apply mb-6
       flex
@@ -2603,23 +2245,6 @@
       text-slate-500;
   }
 
-
-  /* =========================================================
-     PLAYNEX NAVBAR
-     
-     Design direction:
-     - Turf = primary accent
-     - Flood = brand/support color
-     - Pitch = page background
-     - White = navigation surface
-     - Minimal, clean, sports-platform feel
-     ========================================================= */
-
-
-  /* ---------------------------------------------------------
-     NAVBAR WRAPPER
-     --------------------------------------------------------- */
-
   .playnex-navbar {
     @apply sticky
       top-0
@@ -2629,7 +2254,6 @@
       bg-pitch/95
       backdrop-blur-xl;
   }
-
 
   .playnex-navbar-inner {
     @apply mx-auto
@@ -2643,17 +2267,11 @@
       lg:px-8;
   }
 
-
-  /* ---------------------------------------------------------
-     LOGO
-     --------------------------------------------------------- */
-
   .playnex-logo {
     @apply flex
       items-center
       gap-3;
   }
-
 
   .playnex-logo-mark {
     @apply flex
@@ -2672,12 +2290,10 @@
       duration-200;
   }
 
-
   .playnex-logo:hover .playnex-logo-mark {
     @apply -translate-y-0.5
       shadow-md;
   }
-
 
   .playnex-logo-name {
     @apply font-display
@@ -2687,15 +2303,9 @@
       text-slate-900;
   }
 
-
   .playnex-logo-name span {
     @apply text-flood;
   }
-
-
-  /* ---------------------------------------------------------
-     DESKTOP NAVIGATION
-     --------------------------------------------------------- */
 
   .playnex-nav {
     @apply hidden
@@ -2703,7 +2313,6 @@
       gap-1
       md:flex;
   }
-
 
   .playnex-nav-link {
     @apply relative
@@ -2721,25 +2330,16 @@
       duration-200;
   }
 
-
   .playnex-nav-link:hover {
     @apply bg-white
       text-slate-900;
   }
-
 
   .playnex-nav-link-active {
     @apply bg-white
       text-slate-900
       shadow-sm;
   }
-
-
-  /*
-   * Small turf indicator underneath active item.
-   * Không dùng background lime quá mạnh để tránh
-   * navbar bị "xanh hóa".
-   */
 
   .playnex-nav-link-active::after {
     content: "";
@@ -2753,11 +2353,6 @@
       rounded-full
       bg-turf;
   }
-
-
-  /* ---------------------------------------------------------
-     NAV DROPDOWN
-     --------------------------------------------------------- */
 
   .playnex-dropdown {
     @apply absolute
@@ -2775,7 +2370,6 @@
       shadow-xl;
   }
 
-
   .playnex-dropdown-item {
     @apply flex
       items-center
@@ -2791,22 +2385,15 @@
       duration-150;
   }
 
-
   .playnex-dropdown-item:hover {
     @apply bg-slate-50
       text-flood;
   }
 
-
   .playnex-dropdown-item-active {
     @apply bg-turf/10
       text-flood;
   }
-
-
-  /* ---------------------------------------------------------
-     DESKTOP AUTH
-     --------------------------------------------------------- */
 
   .playnex-auth {
     @apply hidden
@@ -2814,7 +2401,6 @@
       gap-2
       md:flex;
   }
-
 
   .playnex-login {
     @apply rounded-full
@@ -2829,7 +2415,6 @@
       hover:bg-white
       hover:text-slate-900;
   }
-
 
   .playnex-register {
     @apply inline-flex
@@ -2850,15 +2435,9 @@
       hover:shadow-md;
   }
 
-
-  /* ---------------------------------------------------------
-     USER AREA
-     --------------------------------------------------------- */
-
   .playnex-user {
     @apply relative;
   }
-
 
   .playnex-user-button {
     @apply flex
@@ -2875,7 +2454,6 @@
       hover:bg-white;
   }
 
-
   .playnex-avatar {
     @apply flex
       h-9
@@ -2890,7 +2468,6 @@
       text-white;
   }
 
-
   .playnex-user-name {
     @apply hidden
       max-w-[120px]
@@ -2902,18 +2479,12 @@
       lg:block;
   }
 
-
   .playnex-user-arrow {
     @apply text-xs
       text-slate-400
       transition-transform
       duration-200;
   }
-
-
-  /* ---------------------------------------------------------
-     USER DROPDOWN
-     --------------------------------------------------------- */
 
   .playnex-user-dropdown {
     @apply absolute
@@ -2929,14 +2500,12 @@
       shadow-xl;
   }
 
-
   .playnex-user-header {
     @apply border-b
       border-slate-100
       bg-slate-50
       p-4;
   }
-
 
   .playnex-user-item {
     @apply flex
@@ -2956,12 +2525,10 @@
       hover:text-flood;
   }
 
-
   .playnex-user-item-active {
     @apply bg-turf/10
       text-flood;
   }
-
 
   .playnex-user-icon {
     @apply flex
@@ -2973,11 +2540,6 @@
       bg-slate-100
       text-sm;
   }
-
-
-  /* ---------------------------------------------------------
-     MOBILE MENU BUTTON
-     --------------------------------------------------------- */
 
   .playnex-mobile-button {
     @apply flex
@@ -2997,18 +2559,12 @@
       md:hidden;
   }
 
-
-  /* ---------------------------------------------------------
-     MOBILE MENU
-     --------------------------------------------------------- */
-
   .playnex-mobile-menu {
     @apply border-t
       border-slate-200
       bg-pitch
       md:hidden;
   }
-
 
   .playnex-mobile-link {
     @apply flex
@@ -3027,13 +2583,11 @@
       hover:text-slate-900;
   }
 
-
   .playnex-mobile-link-active {
     @apply bg-white
       text-flood
       shadow-sm;
   }
-
 
   .playnex-mobile-section {
     @apply mb-2
@@ -3045,11 +2599,6 @@
       tracking-[0.2em]
       text-slate-400;
   }
-
-
-  /* ---------------------------------------------------------
-     MOBILE AUTH
-     --------------------------------------------------------- */
 
   .playnex-mobile-user {
     @apply mb-4
@@ -3063,7 +2612,6 @@
       p-4
       shadow-sm;
   }
-
 
   .playnex-mobile-logout {
     @apply flex
@@ -3088,17 +2636,11 @@
       hover:text-whistle;
   }
 
-
-  /* ---------------------------------------------------------
-     NAVBAR ANIMATIONS
-     --------------------------------------------------------- */
-
   .playnex-dropdown-enter-active,
   .playnex-dropdown-leave-active {
     @apply transition-all
       duration-150;
   }
-
 
   .playnex-dropdown-enter-from,
   .playnex-dropdown-leave-to {
@@ -3106,13 +2648,11 @@
     transform: translate(-50%, -6px);
   }
 
-
   .playnex-user-dropdown-enter-active,
   .playnex-user-dropdown-leave-active {
     @apply transition-all
       duration-150;
   }
-
 
   .playnex-user-dropdown-enter-from,
   .playnex-user-dropdown-leave-to {
@@ -3120,13 +2660,11 @@
     transform: translateY(-6px);
   }
 
-
   .playnex-mobile-enter-active,
   .playnex-mobile-leave-active {
     @apply transition-all
       duration-200;
   }
-
 
   .playnex-mobile-enter-from,
   .playnex-mobile-leave-to {
@@ -3134,11 +2672,6 @@
     transform: translateY(-8px);
   }
 }
-
-
-/* =========================================================
-   ACCESSIBILITY / REDUCED MOTION
-   ========================================================= */
 
 @media (prefers-reduced-motion: reduce) {
 
@@ -3180,18 +2713,6 @@
     max-width: 150px;
   }
 }
-/* =========================================================
-   PLAYNEX SEARCH / VENUE LIST
-   ========================================================= */
-
-
-/* ---------------------------------------------------------
-   SEARCH PANEL
-   --------------------------------------------------------- */
-
-/* ---------------------------------------------------------
-   SEARCH INPUT
-   --------------------------------------------------------- */
 
 .search-input-wrapper {
   @apply min-w-0;
@@ -3225,11 +2746,6 @@
   @apply text-flood;
 }
 
-
-/* ---------------------------------------------------------
-   SEARCH BUTTON
-   --------------------------------------------------------- */
-
 .search-submit-btn {
   @apply flex h-9 w-full items-center justify-center rounded-md border-0 bg-[#baff00] px-5 font-body text-xs font-extrabold text-[#111] shadow-[0_0_16px_rgba(186,255,0,0.35)] transition-all duration-200 hover:-translate-y-px hover:bg-[#c8ff36] hover:shadow-[0_0_22px_rgba(186,255,0,0.48)] active:translate-y-0 lg:w-auto;
 }
@@ -3242,11 +2758,6 @@
   transform: translateX(2px);
 }
 
-
-/* ---------------------------------------------------------
-   FILTER CHIP
-   --------------------------------------------------------- */
-
 .filter-chip {
   @apply inline-flex items-center rounded-full
     border border-turf/30
@@ -3255,11 +2766,6 @@
     text-xs font-semibold
     text-[#557b22];
 }
-
-
-/* ---------------------------------------------------------
-   STAT CARD
-   --------------------------------------------------------- */
 
 .stat-card-search {
   @apply relative flex items-center justify-between
@@ -3302,11 +2808,6 @@
   @apply h-5 w-5;
 }
 
-
-/* ---------------------------------------------------------
-   VENUE CARD
-   --------------------------------------------------------- */
-
 .venue-card {
   @apply overflow-hidden rounded-[0.75rem]
     border border-slate-200/80
@@ -3317,11 +2818,6 @@
     hover:border-slate-300
     hover:shadow-[0_16px_40px_rgba(15,23,42,0.10)];
 }
-
-
-/* ---------------------------------------------------------
-   SKELETON LOADING
-   --------------------------------------------------------- */
 
 .skeleton {
   position: relative;
@@ -3351,11 +2847,6 @@
   }
 }
 
-
-/* ---------------------------------------------------------
-   REDUCE MOTION
-   --------------------------------------------------------- */
-
 @media (prefers-reduced-motion: reduce) {
   .search-submit-btn,
   .venue-card,
@@ -3368,9 +2859,6 @@
     animation: none;
   }
 }
-/* =========================================================
-   PLAYNEX SEARCH ARENA
-   ========================================================= */
 
 .search-panel-section {
   position: relative;
@@ -3521,11 +3009,6 @@
   box-shadow: 0 0 0 4px rgba(191, 236, 75, 0.15);
 }
 
-
-/* =========================================================
-   SEARCH COMMAND BAR
-   ========================================================= */
-
 .search-fields {
   display: grid;
 
@@ -3656,11 +3139,6 @@
   transform: translateX(4px);
 }
 
-
-/* =========================================================
-   SPORTS
-   ========================================================= */
-
 .sports-filter {
   display: flex;
   align-items: center;
@@ -3757,11 +3235,6 @@
   background: rgba(191, 236, 75, 0.25);
 }
 
-
-/* =========================================================
-   QUICK FEATURES
-   ========================================================= */
-
 .search-quick-features {
   display: flex;
   flex-wrap: wrap;
@@ -3791,11 +3264,6 @@
 
   font-weight: 900;
 }
-
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 900px) {
   .search-fields {
@@ -3854,9 +3322,6 @@
     justify-content: flex-start;
   }
 }
-/* =========================================================
-   PLAYNEX AUTH - SLIDING LOGIN / REGISTER
-   ========================================================= */
 
 .auth-page {
   min-height: calc(100vh - 80px);
@@ -3880,11 +3345,6 @@
     #f6f8f7;
 }
 
-
-/* =========================================================
-   CONTAINER
-   ========================================================= */
-
 .auth-container {
   position: relative;
 
@@ -3906,11 +3366,6 @@
   isolation: isolate;
 }
 
-
-/* =========================================================
-   FORM PANELS
-   ========================================================= */
-
 .auth-form {
   position: absolute;
 
@@ -3931,7 +3386,6 @@
     opacity 500ms ease;
 }
 
-
 .auth-login-form {
   left: 0;
 
@@ -3939,7 +3393,6 @@
 
   z-index: 2;
 }
-
 
 .auth-register-form {
   right: 0;
@@ -3951,18 +3404,12 @@
   z-index: 1;
 }
 
-
-/* =========================================================
-   REGISTER STATE
-   ========================================================= */
-
 .auth-container.is-register
 .auth-login-form {
   transform: translateX(-100%);
 
   opacity: 0;
 }
-
 
 .auth-container.is-register
 .auth-register-form {
@@ -3973,15 +3420,9 @@
   z-index: 2;
 }
 
-
-/* =========================================================
-   FORM INNER
-   ========================================================= */
-
 .auth-form-inner {
   width: min(410px, 100%);
 }
-
 
 .auth-logo {
   width: 150px;
@@ -3991,7 +3432,6 @@
 
   margin-bottom: 28px;
 }
-
 
 .auth-eyebrow {
   display: inline-block;
@@ -4007,7 +3447,6 @@
   color: #7190a0;
 }
 
-
 .auth-title {
   margin: 0;
 
@@ -4020,7 +3459,6 @@
 
   color: #07181d;
 }
-
 
 .auth-description {
   max-width: 390px;
@@ -4036,11 +3474,6 @@
   color: #78909c;
 }
 
-
-/* =========================================================
-   INPUT
-   ========================================================= */
-
 .auth-form-fields {
   display: flex;
   flex-direction: column;
@@ -4048,14 +3481,12 @@
   gap: 18px;
 }
 
-
 .auth-field {
   display: flex;
   flex-direction: column;
 
   gap: 8px;
 }
-
 
 .auth-field label,
 .auth-role > label {
@@ -4066,7 +3497,6 @@
 
   color: #415b66;
 }
-
 
 .auth-field input {
   width: 100%;
@@ -4092,11 +3522,9 @@
     background 200ms ease;
 }
 
-
 .auth-field input::placeholder {
   color: #a4b4bd;
 }
-
 
 .auth-field input:focus {
   background: #ffffff;
@@ -4106,11 +3534,6 @@
   box-shadow:
     0 0 0 4px rgba(183, 242, 61, 0.13);
 }
-
-
-/* =========================================================
-   OPTIONS
-   ========================================================= */
 
 .auth-options {
   display: flex;
@@ -4122,7 +3545,6 @@
 
   margin-top: -4px;
 }
-
 
 .remember {
   display: flex;
@@ -4140,11 +3562,9 @@
   cursor: pointer;
 }
 
-
 .remember input {
   accent-color: #b7f23d;
 }
-
 
 .forgot-password {
   border: 0;
@@ -4163,15 +3583,9 @@
   cursor: pointer;
 }
 
-
 .forgot-password:hover {
   color: #6c9a28;
 }
-
-
-/* =========================================================
-   SUBMIT
-   ========================================================= */
 
 .auth-submit {
   width: 100%;
@@ -4200,7 +3614,6 @@
     background 180ms ease;
 }
 
-
 .auth-submit:hover:not(:disabled) {
   transform: translateY(-2px);
 
@@ -4210,22 +3623,15 @@
     0 14px 28px rgba(140, 190, 40, 0.25);
 }
 
-
 .auth-submit:active:not(:disabled) {
   transform: translateY(0);
 }
-
 
 .auth-submit:disabled {
   opacity: 0.6;
 
   cursor: not-allowed;
 }
-
-
-/* =========================================================
-   SWITCH
-   ========================================================= */
 
 .auth-switch {
   margin-top: 28px;
@@ -4238,7 +3644,6 @@
 
   color: #8a9ba3;
 }
-
 
 .auth-switch button {
   border: 0;
@@ -4255,15 +3660,9 @@
   cursor: pointer;
 }
 
-
 .auth-switch button:hover {
   text-decoration: underline;
 }
-
-
-/* =========================================================
-   ERROR
-   ========================================================= */
 
 .auth-error {
   margin: 0;
@@ -4281,18 +3680,12 @@
   font-size: 12px;
 }
 
-
-/* =========================================================
-   ROLE
-   ========================================================= */
-
 .auth-role {
   display: flex;
   flex-direction: column;
 
   gap: 8px;
 }
-
 
 .role-options {
   display: grid;
@@ -4301,7 +3694,6 @@
 
   gap: 10px;
 }
-
 
 .role-options label {
   height: 48px;
@@ -4332,11 +3724,9 @@
     color 200ms ease;
 }
 
-
 .role-options label input {
   display: none;
 }
-
 
 .role-options label.active {
   border-color: #b7f23d;
@@ -4345,11 +3735,6 @@
 
   color: #638f29;
 }
-
-
-/* =========================================================
-   ANIMATED OVERLAY
-   ========================================================= */
 
 .auth-overlay {
   position: absolute;
@@ -4368,12 +3753,10 @@
     transform 800ms cubic-bezier(0.77, 0, 0.175, 1);
 }
 
-
 .auth-container.is-register
 .auth-overlay {
   transform: translateX(-100%);
 }
-
 
 .auth-overlay-panel {
   position: relative;
@@ -4409,7 +3792,6 @@
   color: #ffffff;
 }
 
-
 .auth-overlay-panel::before {
   content: '';
 
@@ -4428,7 +3810,6 @@
   pointer-events: none;
 }
 
-
 .overlay-logo {
   position: relative;
 
@@ -4439,13 +3820,11 @@
   object-fit: contain;
 }
 
-
 .overlay-content {
   position: relative;
 
   max-width: 370px;
 }
-
 
 .overlay-eyebrow {
   display: block;
@@ -4462,7 +3841,6 @@
   color: #b7f23d;
 }
 
-
 .overlay-content h2 {
   margin: 0;
 
@@ -4477,7 +3855,6 @@
   color: #ffffff;
 }
 
-
 .overlay-content p {
   margin: 22px auto 30px;
 
@@ -4489,7 +3866,6 @@
 
   color: #a9bdc5;
 }
-
 
 .overlay-button {
   display: inline-flex;
@@ -4527,7 +3903,6 @@
     transform 200ms ease;
 }
 
-
 .overlay-button:hover {
   background: #b7f23d;
 
@@ -4537,11 +3912,6 @@
 
   transform: translateY(-2px);
 }
-
-
-/* =========================================================
-   DECORATION
-   ========================================================= */
 
 .overlay-decoration {
   position: absolute;
@@ -4557,7 +3927,6 @@
   border-radius: 50%;
 }
 
-
 .overlay-decoration span {
   position: absolute;
 
@@ -4568,25 +3937,17 @@
   border-radius: 50%;
 }
 
-
 .overlay-decoration span:nth-child(2) {
   inset: 45px;
 }
-
 
 .overlay-decoration span:nth-child(3) {
   inset: 70px;
 }
 
-
-/* =========================================================
-   REGISTER PANEL - FORM NHỎ HƠN
-   ========================================================= */
-
 .auth-register-form .auth-form-inner {
   max-width: 430px;
 }
-
 
 .auth-register-form .auth-logo {
   width: 120px;
@@ -4594,25 +3955,17 @@
   margin-bottom: 20px;
 }
 
-
 .auth-register-form .auth-description {
   margin-bottom: 22px;
 }
-
 
 .auth-register-form .auth-form-fields {
   gap: 13px;
 }
 
-
 .auth-register-form .auth-field input {
   height: 46px;
 }
-
-
-/* =========================================================
-   MOBILE
-   ========================================================= */
 
 @media (max-width: 800px) {
 
@@ -4622,7 +3975,6 @@
     padding: 24px 16px;
   }
 
-
   .auth-container {
     min-height: auto;
 
@@ -4630,7 +3982,6 @@
 
     display: block;
   }
-
 
   .auth-form {
     position: relative;
@@ -4643,7 +3994,6 @@
     padding: 40px 28px;
   }
 
-
   .auth-login-form,
   .auth-register-form {
     display: none;
@@ -4653,35 +4003,28 @@
     opacity: 1 !important;
   }
 
-
   .auth-container.is-login
   .auth-login-form {
     display: flex;
   }
-
 
   .auth-container.is-register
   .auth-register-form {
     display: flex;
   }
 
-
   .auth-overlay {
     display: none;
   }
-
 
   .auth-title {
     font-size: 42px;
   }
 
-
   .auth-logo {
     width: 130px;
   }
 }
-
-/* Search arena panel: isolated from the legacy search and form styles above. */
 .court-search-panel {
   display: grid;
   grid-template-columns: minmax(116px, 1.05fr) minmax(160px, 1.55fr) minmax(118px, 1.2fr) minmax(155px, 1.55fr) 92px;
@@ -4970,10 +4313,6 @@
   line-height: 1.65;
 }
 
-/* =========================================================
-   FORM
-========================================================= */
-
 .login-form {
   display: flex;
   flex-direction: column;
@@ -5012,10 +4351,6 @@
 .forgot-link:hover {
   color: #071316;
 }
-
-/* =========================================================
-   INPUT
-========================================================= */
 
 .input-wrapper {
   position: relative;
@@ -5082,10 +4417,6 @@
     0 0 0 4px rgba(191, 236, 75, 0.12);
 }
 
-/* =========================================================
-   SUBMIT
-========================================================= */
-
 .auth-submit {
   display: flex;
   align-items: center;
@@ -5150,10 +4481,6 @@
   font-size: 1rem;
 }
 
-/* =========================================================
-   ERROR
-========================================================= */
-
 .auth-error {
   margin: 0;
 
@@ -5184,10 +4511,6 @@
   transform: translateY(-5px);
 }
 
-/* =========================================================
-   BOTTOM
-========================================================= */
-
 .auth-bottom {
   margin-top: 1.75rem;
 
@@ -5212,10 +4535,6 @@
   color: #071316;
 }
 
-/* =========================================================
-   CHAT APP
-   ========================================================= */
-
 .chat-app {
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
@@ -5226,11 +4545,6 @@
   background: #edf1f5;
   color: #172b4d;
 }
-
-
-/* =========================================================
-   CHAT SIDEBAR
-   ========================================================= */
 
 .chat-sidebar {
   overflow: auto;
@@ -5265,11 +4579,6 @@
   color: #8a96a8;
   font-size: 0.78rem;
 }
-
-
-/* =========================================================
-   FRIEND REQUESTS
-   ========================================================= */
 
 .chat-sidebar h3 {
   margin: 0.7rem 1.4rem;
@@ -5317,11 +4626,6 @@
 
   cursor: pointer;
 }
-
-
-/* =========================================================
-   CONTACTS
-   ========================================================= */
 
 .contacts {
   padding-top: 0.5rem;
@@ -5388,11 +4692,6 @@
   transform: translateY(-50%);
 }
 
-
-/* =========================================================
-   CONTACT AVATAR
-   ========================================================= */
-
 .contact-avatar {
   display: flex;
   align-items: center;
@@ -5424,11 +4723,6 @@
 
   object-fit: cover;
 }
-
-
-/* =========================================================
-   CONTACT INFO
-   ========================================================= */
 
 .contact-name {
   min-width: 0;
@@ -5494,11 +4788,6 @@
   font-size: 0.8rem;
 }
 
-
-/* =========================================================
-   CONVERSATION
-   ========================================================= */
-
 .conversation {
   display: flex;
   flex-direction: column;
@@ -5506,11 +4795,6 @@
   min-width: 0;
   min-height: 0;
 }
-
-
-/* =========================================================
-   CONVERSATION HEADER
-   ========================================================= */
 
 .conversation-head {
   display: flex;
@@ -5570,11 +4854,6 @@
   cursor: pointer;
 }
 
-
-/* =========================================================
-   MESSAGE LIST
-   ========================================================= */
-
 .message-list {
   flex: 1;
 
@@ -5590,11 +4869,6 @@
     #edf2f6
   );
 }
-
-
-/* =========================================================
-   DAY DIVIDER
-   ========================================================= */
 
 .day-divider {
   display: flex;
@@ -5615,11 +4889,6 @@
   font-size: 0.62rem;
   font-weight: 700;
 }
-
-
-/* =========================================================
-   MESSAGE
-   ========================================================= */
 
 .message-row {
   display: flex;
@@ -5661,11 +4930,6 @@
   color: #17300d;
 }
 
-
-/* =========================================================
-   MESSAGE IMAGE
-   ========================================================= */
-
 .bubble img {
   display: block;
 
@@ -5691,11 +4955,6 @@
   font-size: 0.61rem;
 }
 
-
-/* =========================================================
-   EMPTY MESSAGE
-   ========================================================= */
-
 .no-messages {
   margin-top: 30%;
 
@@ -5705,11 +4964,6 @@
 
   text-align: center;
 }
-
-
-/* =========================================================
-   MESSAGE COMPOSER
-   ========================================================= */
 
 .composer {
   position: relative;
@@ -5750,11 +5004,6 @@
 
   background: #fff;
 }
-
-
-/* =========================================================
-   COMPOSER BUTTONS
-   ========================================================= */
 
 .composer button {
   display: grid;
@@ -5813,11 +5062,6 @@
   cursor: not-allowed;
 }
 
-
-/* =========================================================
-   IMAGE PREVIEW
-   ========================================================= */
-
 .image-preview {
   position: absolute;
 
@@ -5852,11 +5096,6 @@
   object-fit: cover;
 }
 
-
-/* =========================================================
-   CHAT EMPTY STATE
-   ========================================================= */
-
 .chat-empty {
   display: grid;
   place-content: center;
@@ -5887,11 +5126,6 @@
   line-height: 1.55;
 }
 
-
-/* =========================================================
-   ERROR
-   ========================================================= */
-
 .error {
   margin: 0.4rem 1rem;
 
@@ -5899,11 +5133,6 @@
 
   font-size: 0.78rem;
 }
-
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 700px) {
 
@@ -5945,10 +5174,6 @@
   }
 }
 
-/* =========================================================
-   BOOKING PAGE
-   ========================================================= */
-
 .booking-page {
   min-height: calc(100vh - 92px);
 
@@ -5963,32 +5188,17 @@
     #f5f7f2;
 }
 
-
-/* =========================================================
-   BOOKING CONTAINER
-   ========================================================= */
-
 .booking-shell {
   max-width: 900px;
 
   margin: 0 auto;
 }
 
-
-/* =========================================================
-   BOOKING LIST
-   ========================================================= */
-
 .booking-list {
   display: grid;
 
   gap: 1rem;
 }
-
-
-/* =========================================================
-   BOOKING CARD
-   ========================================================= */
 
 .booking-card {
   position: relative;
@@ -6001,9 +5211,6 @@
     transform 0.2s ease,
     box-shadow 0.2s ease;
 }
-
-
-/* Thanh màu xanh bên trái */
 
 .booking-card::before {
   content: "";
@@ -6021,20 +5228,12 @@
   background: #c7f36b;
 }
 
-
-/* Hiệu ứng hover */
-
 .booking-card:hover {
   transform: translateY(-3px);
 
   box-shadow:
     0 22px 45px -30px rgba(7, 26, 29, 0.32);
 }
-
-
-/* =========================================================
-   BOOKING REFERENCE
-   ========================================================= */
 
 .booking-ref {
   color: #829093;
@@ -6044,11 +5243,6 @@
 
   letter-spacing: 0.16em;
 }
-
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 640px) {
 
@@ -6062,20 +5256,12 @@
     width: 100%;
   }
 }
-/* =========================================================
-   FILTER PANEL
-   ========================================================= */
 
 .filter-panel {
   padding: 1rem;
 
   background: transparent;
 }
-
-
-/* =========================================================
-   FILTER BUTTON
-   ========================================================= */
 
 .filter-button {
   display: block;
@@ -6109,19 +5295,11 @@
   font-weight: 700;
 }
 
-
-/* =========================================================
-   BOOKING TABLE
-   ========================================================= */
-
 .booking-table {
   width: 100%;
 
   border-collapse: collapse;
 }
-
-
-/* Table Header */
 
 .booking-table thead th {
   padding: 0.75rem;
@@ -6135,9 +5313,6 @@
   text-align: left;
 }
 
-
-/* Table Body */
-
 .booking-table tbody td {
   padding: 0.75rem;
 
@@ -6145,11 +5320,6 @@
 
   background: transparent;
 }
-
-
-/* =========================================================
-   TEXT LINK
-   ========================================================= */
 
 .text-link {
   padding: 0;
@@ -6163,11 +5333,6 @@
 
   cursor: pointer;
 }
-
-
-/* =========================================================
-   CUSTOMER MODAL BACKDROP
-   ========================================================= */
 
 .customer-modal-backdrop {
   position: fixed;
@@ -6184,11 +5349,6 @@
   padding: 1rem;
 }
 
-
-/* =========================================================
-   CUSTOMER / CANCEL MODAL
-   ========================================================= */
-
 .customer-modal,
 .cancel-modal {
   width: min(560px, 96%);
@@ -6200,17 +5360,9 @@
   background: #fff;
 }
 
-
-/* =========================================================
-   CUSTOMER MODAL CONTENT
-   ========================================================= */
-
 .customer-modal p {
   margin: 0.35rem 0;
 }
-/* =========================================================
-   OWNER DASHBOARD
-   ========================================================= */
 
 .owner-dashboard-page {
   min-height: calc(100vh - 92px);
@@ -6228,11 +5380,6 @@
 
   margin: 0 auto;
 }
-
-
-/* =========================================================
-   DASHBOARD HEADER
-   ========================================================= */
 
 .dashboard-heading {
   position: relative;
@@ -6287,11 +5434,6 @@
   cursor: pointer;
 }
 
-
-/* =========================================================
-   DASHBOARD LAYOUT
-   ========================================================= */
-
 .venue-dashboard-grid {
   display: grid;
 
@@ -6303,11 +5445,6 @@
 
   align-items: start;
 }
-
-
-/* =========================================================
-   SECTION TITLE
-   ========================================================= */
 
 .dashboard-section-title {
   display: flex;
@@ -6353,11 +5490,6 @@
   color: #b7e900;
 }
 
-
-/* =========================================================
-   VENUE CARD GRID
-   ========================================================= */
-
 .venue-card-grid {
   display: grid;
 
@@ -6366,11 +5498,6 @@
 
   gap: 1.25rem;
 }
-
-
-/* =========================================================
-   VENUE SELECT CARD
-   ========================================================= */
 
 .venue-select-card {
   overflow: hidden;
@@ -6402,11 +5529,6 @@
   box-shadow:
     inset 4px 0 #b7e900;
 }
-
-
-/* =========================================================
-   VENUE IMAGE
-   ========================================================= */
 
 .venue-card-image {
   position: relative;
@@ -6469,11 +5591,6 @@
   text-transform: uppercase;
 }
 
-
-/* =========================================================
-   VENUE CARD CONTENT
-   ========================================================= */
-
 .venue-card-body {
   padding: 1rem 1.1rem;
 }
@@ -6524,11 +5641,6 @@
   font-size: 0.56rem;
 }
 
-
-/* =========================================================
-   VENUE DETAIL PANEL
-   ========================================================= */
-
 .venue-detail-panel {
   padding: 1.25rem;
 
@@ -6536,11 +5648,6 @@
 
   background: #171817;
 }
-
-
-/* =========================================================
-   DETAIL HEADER
-   ========================================================= */
 
 .detail-top {
   display: flex;
@@ -6576,11 +5683,6 @@
 
   cursor: pointer;
 }
-
-
-/* =========================================================
-   DETAIL STATS
-   ========================================================= */
 
 .detail-stats {
   display: grid;
@@ -6618,11 +5720,6 @@
   font-size: 1rem;
 }
 
-
-/* =========================================================
-   DETAIL INFORMATION
-   ========================================================= */
-
 .venue-detail-panel dl {
   margin: 0;
 }
@@ -6651,11 +5748,6 @@
   line-height: 1.55;
 }
 
-
-/* =========================================================
-   DETAIL TAGS
-   ========================================================= */
-
 .detail-tags {
   display: flex;
   flex-wrap: wrap;
@@ -6678,11 +5770,6 @@
   font-style: normal;
 }
 
-
-/* =========================================================
-   UPDATE BUTTON
-   ========================================================= */
-
 .detail-update {
   width: 100%;
 
@@ -6701,11 +5788,6 @@
   cursor: pointer;
 }
 
-
-/* =========================================================
-   DASHBOARD MESSAGE
-   ========================================================= */
-
 .dashboard-message {
   margin: 1rem 0;
 
@@ -6719,11 +5801,6 @@
 .dashboard-message.success {
   color: #b7e900;
 }
-
-
-/* =========================================================
-   SHARED COMPONENT OVERRIDES
-   ========================================================= */
 
 .owner-dashboard-page .card,
 .owner-dashboard-page .stat-card,
@@ -6776,11 +5853,6 @@
   accent-color: #b7e900;
 }
 
-
-/* =========================================================
-   VENUE EDIT MODAL
-   ========================================================= */
-
 .venue-edit-backdrop {
   position: fixed;
 
@@ -6814,11 +5886,6 @@
 
   background: #fff !important;
 }
-
-
-/* =========================================================
-   EDIT MODAL HEADER
-   ========================================================= */
 
 .venue-edit-header {
   display: flex;
@@ -6865,11 +5932,6 @@
   cursor: pointer;
 }
 
-
-/* =========================================================
-   EDIT MODAL TYPOGRAPHY
-   ========================================================= */
-
 .venue-edit-dialog .mb-1,
 .venue-edit-dialog .mb-2,
 .venue-edit-header p {
@@ -6896,11 +5958,6 @@
     Arial,
     sans-serif !important;
 }
-
-
-/* =========================================================
-   EDIT MODAL INPUTS
-   ========================================================= */
 
 .venue-edit-dialog .input-field {
   padding: 0.55rem 0.7rem;
@@ -6935,11 +5992,6 @@
 .venue-edit-dialog input[type="radio"] {
   accent-color: #b7e900;
 }
-
-
-/* =========================================================
-   EDIT MODAL BUTTON
-   ========================================================= */
 
 .venue-edit-dialog .btn-primary {
   display: inline-flex;
@@ -7002,11 +6054,6 @@
   cursor: not-allowed;
 }
 
-
-/* =========================================================
-   EDIT MODAL LAYOUT FIXES
-   ========================================================= */
-
 .venue-edit-dialog .sm\:col-span-2 {
   background: transparent;
 }
@@ -7014,11 +6061,6 @@
 .venue-edit-dialog .group {
   overflow: visible;
 }
-
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 850px) {
 
@@ -7030,7 +6072,6 @@
     order: -1;
   }
 }
-
 
 @media (max-width: 580px) {
 
@@ -7052,9 +6093,6 @@
     grid-template-columns: 1fr;
   }
 }
-/* =========================================================
-   ACCOUNT PAGE
-   ========================================================= */
 
 .account-page {
   min-height: calc(100vh - 92px);
@@ -7074,20 +6112,10 @@
     #f5f7f2;
 }
 
-
-/* =========================================================
-   ACCOUNT CONTAINER
-   ========================================================= */
-
 .account-shell {
   width: min(100%, 1100px);
   margin: 0 auto;
 }
-
-
-/* =========================================================
-   ACCOUNT GRID
-   ========================================================= */
 
 .account-grid {
   display: grid;
@@ -7096,11 +6124,6 @@
   align-items: start;
 }
 
-
-/* =========================================================
-   ACCOUNT CARDS
-   ========================================================= */
-
 .account-summary,
 .account-form {
   border: 1px solid #e1e8e2;
@@ -7108,18 +6131,10 @@
   box-shadow: 0 20px 55px -32px rgba(7, 26, 29, 0.3);
 }
 
-
-/* =========================================================
-   ACCOUNT SUMMARY
-   ========================================================= */
-
 .account-summary {
   position: relative;
   overflow: hidden;
 }
-
-
-/* Thanh màu phía trên card */
 
 .account-summary::before {
   content: "";
@@ -7138,19 +6153,9 @@
   );
 }
 
-
-/* =========================================================
-   ACCOUNT FORM
-   ========================================================= */
-
 .account-form input[type="checkbox"] {
   accent-color: #76933d;
 }
-
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 900px) {
 
@@ -7159,11 +6164,6 @@
   }
 
 }
-
-
-/* =========================================================
-   MOBILE
-   ========================================================= */
 
 @media (max-width: 640px) {
 
@@ -7291,10 +6291,6 @@
   line-height: 1.6;
 }
 
-/* =========================================================
-   FORM
-========================================================= */
-
 .register-form {
   display: flex;
   flex-direction: column;
@@ -7315,10 +6311,6 @@
   font-size: 0.7rem;
   font-weight: 700;
 }
-
-/* =========================================================
-   INPUT
-========================================================= */
 
 .input-wrapper {
   position: relative;
@@ -7377,10 +6369,6 @@
   box-shadow:
     0 0 0 4px rgba(191, 236, 75, 0.12);
 }
-
-/* =========================================================
-   ROLE
-========================================================= */
 
 .role-options {
   display: grid;
@@ -7513,10 +6501,6 @@
   color: #071316;
 }
 
-/* =========================================================
-   ERROR
-========================================================= */
-
 .auth-error {
   margin: 0;
 
@@ -7532,10 +6516,6 @@
 
   font-size: 0.7rem;
 }
-
-/* =========================================================
-   BUTTON
-========================================================= */
 
 .auth-submit {
   display: flex;
@@ -7599,10 +6579,6 @@
   color: #071316;
 }
 
-/* =========================================================
-   BOTTOM
-========================================================= */
-
 .auth-bottom {
   margin-top: 1rem;
 
@@ -7627,10 +6603,6 @@
   color: #071316;
 }
 
-/* =========================================================
-   ERROR TRANSITION
-========================================================= */
-
 .error-enter-active,
 .error-leave-active {
   transition:
@@ -7644,18 +6616,11 @@
   transform: translateY(-5px);
 }
 
-/* =========================================================
-   MOBILE
-========================================================= */
-
 @media (max-width: 560px) {
   .role-options {
     grid-template-columns: 1fr;
   }
 }
-/* =========================================================
-   VENUE SHOWCASE
-   ========================================================= */
 
 .venue-showcase {
   min-height: 100vh;
@@ -7669,11 +6634,6 @@
   width: min(100% - 2rem, 1120px);
   margin: 0 auto;
 }
-
-
-/* =========================================================
-   HERO
-   ========================================================= */
 
 .venue-showcase-hero {
   min-height: 365px;
@@ -7725,11 +6685,6 @@
   line-height: 1.7;
 }
 
-
-/* =========================================================
-   RATING CARD
-   ========================================================= */
-
 .venue-rating-card {
   position: absolute;
   right: max(1rem, calc((100vw - 1120px) / 2));
@@ -7768,11 +6723,6 @@
   color: #c7f36b;
 }
 
-
-/* =========================================================
-   MAIN LAYOUT
-   ========================================================= */
-
 .venue-showcase-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
@@ -7787,11 +6737,6 @@
   display: grid;
   gap: 1.1rem;
 }
-
-
-/* =========================================================
-   INFORMATION CARD
-   ========================================================= */
 
 .venue-info-card,
 .venue-booking-panel {
@@ -7825,11 +6770,6 @@
   line-height: 1.65;
 }
 
-
-/* =========================================================
-   AMENITIES
-   ========================================================= */
-
 .venue-amenities {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -7851,19 +6791,9 @@
   color: #c7f36b;
 }
 
-
-/* =========================================================
-   UPDATES
-   ========================================================= */
-
 .venue-updates p + p {
   margin-top: 0.5rem;
 }
-
-
-/* =========================================================
-   BOOKING PANEL
-   ========================================================= */
 
 .venue-booking-panel {
   position: sticky;
@@ -7908,11 +6838,6 @@
   font-weight: 900;
 }
 
-
-/* =========================================================
-   DATE PICKER
-   ========================================================= */
-
 .venue-date-input {
   width: 100%;
 
@@ -7935,11 +6860,6 @@
 
   font-size: 0.65rem;
 }
-
-
-/* =========================================================
-   TIME SELECTION
-   ========================================================= */
 
 .venue-time-title {
   display: flex;
@@ -7987,11 +6907,6 @@
 
   cursor: not-allowed;
 }
-
-
-/* =========================================================
-   COURT PICKER
-   ========================================================= */
 
 .court-picker {
   position: relative;
@@ -8080,11 +6995,6 @@
   box-shadow: 0 0 0 2px rgba(201, 243, 111, 0.25);
 }
 
-
-/* =========================================================
-   BOOKING TOTAL
-   ========================================================= */
-
 .venue-booking-total {
   margin: 1rem 1.1rem;
   padding: 0.9rem 0;
@@ -8116,11 +7026,6 @@
   font-size: 1.05rem;
 }
 
-
-/* =========================================================
-   BOOKING SUBMIT
-   ========================================================= */
-
 .venue-submit {
   width: calc(100% - 2.2rem);
 
@@ -8142,11 +7047,6 @@
   cursor: not-allowed;
 }
 
-
-/* =========================================================
-   BOOKING STATUS
-   ========================================================= */
-
 .venue-booking-error,
 .venue-booking-success {
   margin: 0 1.1rem 0.75rem;
@@ -8162,20 +7062,10 @@
   color: #c7f36b;
 }
 
-
-/* =========================================================
-   LOADING
-   ========================================================= */
-
 .is-loading {
   opacity: 0.5;
   pointer-events: none;
 }
-
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
 
 @media (max-width: 760px) {
 

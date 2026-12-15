@@ -57,12 +57,7 @@ const validateWithinVenueOperatingHours = (venue, start, end) => {
   }
 };
 
-/**
- * Kiểm tra xem khoảng [start, end) có bị trùng với booking nào đang
- * "giữ chỗ" (pending/confirmed) trên cùng 1 sân hay không.
- *
- * Điều kiện 2 khoảng thời gian [A,B) và [C,D) giao nhau: A < D AND C < B.
- */
+//công thức (2.2) kiểm tra giao nhau khung giờ đặt sân (A < D) && (B > C)
 const hasOverlap = async (courtId, start, end, session) => {
   const conflict = await Booking.findOne({
     court_id: courtId,
@@ -74,10 +69,7 @@ const hasOverlap = async (courtId, start, end, session) => {
   return Boolean(conflict);
 };
 
-/**
- * Đồng bộ đóng các bài đăng tìm đồng đội (Post) và giải phóng phiếu giữ kho dụng cụ (EquipmentRental)
- * khi đơn đặt sân hoặc cụm sân liên kết bị hủy.
- */
+//tự động cập nhật đóng bài kèo và trả kho dụng cụ khi hủy đơn đặt sân
 const syncBookingCancellationSideEffects = async (bookingOrGroupIds = [], reason = '') => {
   const ids = (Array.isArray(bookingOrGroupIds) ? bookingOrGroupIds : [bookingOrGroupIds]).filter(Boolean);
   if (!ids.length) return;
@@ -95,10 +87,8 @@ const syncBookingCancellationSideEffects = async (bookingOrGroupIds = [], reason
   }
 };
 
-/**
- * Tự động thu hồi / hủy các đơn đặt cọc VNPay quá hạn giữ chỗ (mặc định 15 phút) chưa thanh toán.
- * Giải phóng khung giờ sân ngay lập tức và phát tín hiệu Realtime Socket.
- */
+//tự động cập nhật trạng thái hủy đơn giữ chỗ quá hạn 15 phút (pending -> cancelled)
+//hiện thông báo đơn giữ chỗ VNPay hết hạn 15 phút tới Người chơi
 const expireStaleUnpaidBookings = async (holdMinutes) => {
   let effectiveHoldMinutes = Number(holdMinutes);
   if (!Number.isFinite(effectiveHoldMinutes) || effectiveHoldMinutes <= 0) {
@@ -139,7 +129,6 @@ const expireStaleUnpaidBookings = async (holdMinutes) => {
   );
   await syncBookingCancellationSideEffects([...staleIds, ...staleGroupIds], cancelReason);
 
-  // Gom theo group_id hoặc _id để chỉ gửi 1 thông báo cho mỗi lần đặt
   const notifiedGroups = new Set();
   const io = notificationService.getIO();
 
@@ -176,12 +165,8 @@ const expireStaleUnpaidBookings = async (holdMinutes) => {
   return { expiredCount: staleBookings.length };
 };
 
-/**
- * Lấy lịch trống/đã đặt của 1 sân trong 1 ngày cụ thể — dùng để Frontend
- * vẽ lưới khung giờ hiển thị khung giờ nào đã có người đặt.
- */
+// Lấy lưới lịch trống/đã đặt theo ngày của sân con
 const getAvailability = async (courtId, dateStr) => {
-  // Dọn dẹp tức thì các đơn giữ chỗ VNPay đã quá hạn theo cấu hình hệ thống trước khi tính lịch trống
   await expireStaleUnpaidBookings().catch(() => {});
 
   const court = await Court.findById(courtId);
@@ -206,23 +191,16 @@ const getAvailability = async (courtId, dateStr) => {
   return { court, date: dateStr, bookedSlots: bookings };
 };
 
-/**
- * Tính giá cho 1 lượt đặt của 1 sân cụ thể.
- * Chia nhỏ thời gian theo từng block 30 phút hoặc 1 giờ để tính chính xác
- * khi khung giờ đặt vắt qua các khung giờ có giá khác nhau (ví dụ: giờ thường vs giờ cao điểm).
- */
+//công thức tính giá sân động theo từng block 30 phút GMT+7
 const calculatePrice = (court, start, end) => {
   const startMs = start.getTime();
   const endMs = end.getTime();
   const durationHours = (endMs - startMs) / (1000 * 60 * 60);
   if (durationHours <= 0) return 0;
 
-  // Nếu không có pricingRules đặc biệt, tính trực tiếp theo defaultPricePerHour
   if (!court.pricingRules || !court.pricingRules.length) {
     return Math.round(court.defaultPricePerHour * durationHours);
   }
-
-  // Chia nhỏ khoảng thời gian theo từng block 30 phút (0.5 giờ)
   const stepMs = 30 * 60 * 1000;
   let total = 0;
   let currentMs = startMs;
@@ -239,15 +217,9 @@ const calculatePrice = (court, start, end) => {
   return Math.round(total);
 };
 
-/**
- * Tạo booking mới với đảm bảo KHÔNG trùng lịch, kể cả khi có nhiều request
- * chạy song song (race condition) — dùng MongoDB Transaction để "khóa" thao
- * tác kiểm tra + tạo booking thành 1 đơn vị nguyên tử.
- *
- * LƯU Ý: Transaction yêu cầu MongoDB chạy dạng Replica Set (mặc định đúng
- * với MongoDB Atlas). Nếu chạy MongoDB local standalone, cần khởi tạo
- * replica set 1 node hoặc tạm thời bỏ transaction (xem README).
- */
+// Tạo đơn đặt sân 
+//công thức (2.1) khóa ghi lạc quan lockVersion trong MongoDB Transaction
+//hiện thông báo có đơn đặt sân mới tới Chủ sân
 const createBooking = async (
   userId,
   {
@@ -294,7 +266,6 @@ const createBooking = async (
     throw error;
   }
 
-  // Kiểm tra cơ sở tồn tại, đã được duyệt, không bị tạm đóng cửa và thuộc khung giờ hoạt động của sân
   const venue = await Venue.findById(court.venue_id).select(
     'owner_id name status isArchived open_time close_time equipment_catalog'
   );
@@ -315,7 +286,6 @@ const createBooking = async (
   }
   validateWithinVenueOperatingHours(venue, start, end);
 
-  // Xác định tỷ lệ cọc (mặc định 0.3 = 30%)
   let calculatedDepositRate = deposit_rate !== undefined ? Number(deposit_rate) : 0.3;
   if (calculatedDepositRate <= 0 || calculatedDepositRate > 1) calculatedDepositRate = 0.3;
 
@@ -327,8 +297,6 @@ const createBooking = async (
   let equipmentTotal = 0;
   const bookingCustomer = await User.findById(userId).select('name phone').lean();
 
-  // Kiểm tra tồn kho dụng cụ cho thuê trong khung giờ [start, end] (hợp nhất cả kho bảo trì & phiếu thuê độc lập)
-  // Đồng thời khóa Venue.lockVersion trong cùng Transaction để chống Cross-Entity Write Skew với luồng thuê lẻ!
   const validateAndResolveEquipment = async (session = null) => {
     resolvedEquipmentItems = [];
     resolvedFullRentalBundle = null;
@@ -368,7 +336,6 @@ const createBooking = async (
         throw error;
       }
 
-      // Khóa ghi mức bản ghi trên Court để chống Write Skew Anomaly dưới Snapshot Isolation
       await Court.updateOne({ _id: singleCourt._id }, { $inc: { lockVersion: 1 } }, sessionOpt);
 
       const overlap = await hasOverlap(singleCourt._id, start, end, session);
@@ -428,7 +395,6 @@ const createBooking = async (
       return;
     }
 
-    // Đặt nhiều sân trong cùng 1 lần giao dịch (hỗ trợ cả chọn đích danh court_ids lẫn chọn số lượng count)
     const venueCourts = await Court.find({ venue_id: court.venue_id, isActive: true }).sort({ name: 1 }).session(session || null);
     const courtIds = venueCourts.map((c) => c._id.toString());
     const startIndex = courtIds.indexOf(court_id.toString());
@@ -497,7 +463,6 @@ const createBooking = async (
       throw error;
     }
 
-    // Khóa ghi tất cả các sân được chọn trong Transaction để chống Write Skew
     await Court.updateMany({ _id: { $in: chosenIds } }, { $inc: { lockVersion: 1 } }, sessionOpt);
     if (!(await allAvailable(chosenIds))) {
       const error = new Error('Một trong các sân vừa có người đặt. Vui lòng thử lại.');
@@ -578,7 +543,6 @@ const createBooking = async (
     await session.endSession();
   }
 
-  // Tự động tạo thông báo chuẩn Schema gửi cho Chủ sân (Owner)
   try {
     const customer = await User.findById(userId).select('name').lean();
     if (venue && venue.owner_id) {
@@ -591,7 +555,7 @@ const createBooking = async (
         title: 'Khách hàng đặt sân mới',
         message: `Khách hàng ${customer?.name || 'Người chơi'} vừa tạo đơn đặt sân mới tại ${venue.name}${equipNote}.`,
         targetId: createdBooking._id,
-        targetUrl: '/owner/dashboard',
+        targetUrl: `/owner/dashboard?venueId=${venue._id}&bookingId=${createdBooking._id}`,
         actorId: userId,
         actorName: customer?.name || 'Người chơi',
         metadata: {
@@ -613,7 +577,6 @@ const createBooking = async (
   resultBooking.equipment_total = equipmentTotal;
   resultBooking.equipment_items = resolvedEquipmentItems;
 
-  // Nếu chọn VNPay thì sinh paymentUrl trên tổng tiền cọc của toàn bộ đơn/nhóm sân
   if (payment_method === PAYMENT_METHODS.VNPAY) {
     const { vnpayHoldMinutes } = await systemSettingService.getPlatformSettings();
     const amount = totalDepositAmount || resultBooking.deposit_amount || Math.round(resultBooking.total_price * calculatedDepositRate);
@@ -633,11 +596,11 @@ const createBooking = async (
   return resultBooking;
 };
 
+//tự động cập nhật trạng thái hoàn thành cho đơn đã qua giờ chơi (confirmed -> completed)
 const getBookingsByUser = async (userId) => {
   const Post = require('../models/Post');
   const now = new Date();
 
-  // Tự động hoàn tất các đơn đã xác nhận, đã qua giờ kết thúc VÀ đã thanh toán / được chủ sân xác nhận (Batch update tránh N+1)
   await Booking.updateMany(
     {
       user_id: userId,
@@ -746,7 +709,6 @@ const getBookingsByUser = async (userId) => {
 
   const arr = Object.values(groups).sort((a, b) => new Date(b.start_time) - new Date(a.start_time));
 
-  // Batch kiểm tra bài đăng tìm đồng đội gắn với đơn đặt sân
   const linkedPosts = allLookupIds.length
     ? await Post.find({ user_id: userId, booking_id: { $in: allLookupIds } })
         .select('_id booking_id title status publishStatus expected_players')
@@ -762,7 +724,6 @@ const getBookingsByUser = async (userId) => {
     g.linked_post = matchedPost;
   }
 
-  // Batch kiểm tra các sân đã đánh giá (tránh N+1 query trong vòng lặp)
   const playedVenueIds = [
     ...new Set(
       arr
@@ -797,7 +758,6 @@ const getBookingsByUser = async (userId) => {
 const getBookingsByVenue = async (venueId, { status } = {}) => {
   const query = { venue_id: venueId };
   if (status) query.status = status;
-  // Include avatar so frontend can show user picture in owner dashboard
   return Booking.find(query)
     .populate('user_id', 'name email phone avatar')
     .populate('court_id', 'name')
@@ -814,11 +774,8 @@ const getBookingById = async (id) => {
   return booking;
 };
 
-/**
- * Người đặt tự hủy đơn của mình (chỉ khi đơn còn ở trạng thái pending/confirmed).
- * Áp dụng quy tắc chốt lịch (Cancellation Cutoff, mặc định 6 giờ trước start_time) đối với đơn đã xác nhận/đã cọc.
- * Nếu khách đã đặt cọc VNPay và hủy hợp lệ trước giờ quy định -> tự động chuyển sang chờ hoàn cọc.
- */
+//tự động cập nhật trạng thái hủy đơn và mở hoàn cọc nếu hủy trước 6 giờ
+//hiện thông báo khách hủy đơn tới Chủ sân (và yêu cầu hoàn cọc tới Admin nếu đúng hạn)
 const cancelBookingByUser = async (bookingId, userId, reason) => {
   const booking = await getBookingById(bookingId);
 
@@ -883,7 +840,6 @@ const cancelBookingByUser = async (bookingId, userId, reason) => {
     cleanReason || 'Khách hàng hủy đơn đặt sân'
   );
 
-  // Thông báo tới Chủ sân (và Admin nếu phát sinh hoàn cọc VNPay hợp lệ)
   try {
     const venue = await Venue.findById(booking.venue_id).select('owner_id name');
     const customer = await User.findById(userId).select('name');
@@ -894,9 +850,13 @@ const cancelBookingByUser = async (bookingId, userId, reason) => {
         title: 'Khách hàng hủy đơn đặt sân',
         message: `Khách hàng ${customer?.name || 'Khách'} vừa hủy đơn đặt sân tại ${venue.name}.${cleanReason ? ` Lý do: ${cleanReason}` : ''}`,
         targetId: booking._id,
-        targetUrl: '/owner/dashboard',
+        targetUrl: `/owner/dashboard?venueId=${venue._id}&bookingId=${booking._id}`,
         actorId: userId,
         actorName: customer?.name || 'Khách hàng',
+        metadata: {
+          bookingId: booking._id,
+          venueId: venue._id,
+        },
       });
     }
     if (shouldAutoQueueRefund) {
@@ -919,11 +879,8 @@ const cancelBookingByUser = async (bookingId, userId, reason) => {
   return booking;
 };
 
-/**
- * Owner/Admin cập nhật trạng thái đơn: xác nhận, đánh dấu hoàn thành,
- * hủy đơn, hoặc đánh dấu đã thanh toán.
- * Đồng bộ toàn bộ các sân trong nhóm nếu đơn có group_id.
- */
+//tự động cập nhật trạng thái đơn đặt sân và mở hoàn cọc khi chủ sân hủy
+//hiện thông báo cập nhật trạng thái đơn tới Người chơi (và hoàn cọc tới Admin nếu Chủ sân hủy)
 const updateBookingStatusByOwner = async (bookingId, { status, paid, reason, cancel_reason }, actorRole = 'owner') => {
   const booking = await getBookingById(bookingId);
 
@@ -945,7 +902,6 @@ const updateBookingStatusByOwner = async (bookingId, { status, paid, reason, can
       if (finalReason) {
         updateFields.cancel_reason = finalReason;
       }
-      // Nếu Chủ sân chủ động hủy đơn khách đã đóng cọc VNPay -> tự động tạo hồ sơ chờ hoàn cọc 100% cho khách
       if (booking.deposit_paid && (!booking.dispute_status || booking.dispute_status === 'none')) {
         updateFields.dispute_status = 'reported';
         updateFields.dispute_reason = `Chủ sân chủ động hủy đơn đã thanh toán cọc VNPay — Chờ hoàn tiền cọc cho khách hàng${finalReason ? ` (Lý do sân hủy: ${finalReason})` : ''}`;
@@ -972,7 +928,6 @@ const updateBookingStatusByOwner = async (bookingId, { status, paid, reason, can
     );
   }
 
-  // Thông báo tới Người chơi (và Admin nếu Chủ sân hủy đơn đã cọc)
   try {
     const venue = await Venue.findById(booking.venue_id).select('name owner_id');
     const statusMap = {
@@ -1035,10 +990,8 @@ const updateBookingStatusByOwner = async (bookingId, { status, paid, reason, can
   return booking;
 };
 
-/**
- * Chủ sân xác nhận khách đã chơi xong và đã thu tiền
- * Đồng bộ cho tất cả các sân trong group_id nếu là đơn đặt nhiều sân
- */
+// Chủ sân xác nhận khách đã chơi xong và thanh toán đủ
+//hiện thông báo hoàn tất buổi chơi tới Người chơi
 const ownerConfirmPlayed = async (bookingId, ownerId) => {
   const booking = await Booking.findById(bookingId);
   if (!booking) {
@@ -1054,7 +1007,6 @@ const ownerConfirmPlayed = async (bookingId, ownerId) => {
     throw error;
   }
 
-  // RÀNG BUỘC THỜI GIAN: Chỉ có thể xác nhận sau khi giờ bắt đầu buổi chơi ít nhất 30 phút
   const startTimeMs = new Date(booking.start_time).getTime();
   const allowedTimeMs = startTimeMs + 30 * 60 * 1000;
   const nowMs = Date.now();
@@ -1092,7 +1044,6 @@ const ownerConfirmPlayed = async (bookingId, ownerId) => {
     await booking.save();
   }
 
-  // Thông báo tới Người chơi khi Chủ sân xác nhận khách đã chơi & thu tiền
   try {
     if (booking.user_id && !booking.is_walk_in) {
       await notificationService.createNotification({
@@ -1118,10 +1069,7 @@ const ownerConfirmPlayed = async (bookingId, ownerId) => {
   return booking;
 };
 
-/**
- * Chủ sân tạo lịch đặt trực tiếp tại quầy cho khách gọi điện / khách vãng lai (Walk-in / Offline POS)
- * Không tính phí hoa hồng giới thiệu của sàn đối với khách tự đến quầy của chủ sân.
- */
+// Chủ sân tạo đơn khách vãng lai tại quầy (POS miễn hoa hồng)
 const createWalkInBooking = async (
   ownerId,
   { court_id, start_time, end_time, customer_name = '', customer_phone = '', note = '', paid = false }
@@ -1188,9 +1136,7 @@ const createWalkInBooking = async (
   return booking;
 };
 
-/**
- * Khách hàng gửi khiếu nại / yêu cầu hoàn tiền cọc lên Ban quản trị PlayNEX
- */
+// Người chơi gửi khiếu nại yêu cầu hoàn cọc
 const reportBookingDispute = async (bookingOrGroupId, userId, reason) => {
   let primary = mongoose.Types.ObjectId.isValid(bookingOrGroupId)
     ? await Booking.findById(bookingOrGroupId)
@@ -1238,9 +1184,7 @@ const reportBookingDispute = async (bookingOrGroupId, userId, reason) => {
   return { booking: primary, venue };
 };
 
-/**
- * Chủ sân gửi nội dung giải trình đối chứng đối với đơn đặt sân đang có khiếu nại từ khách hàng
- */
+// Chủ sân gửi giải trình đối chứng khiếu nại hoàn cọc
 const respondToBookingDisputeByOwner = async (bookingOrGroupId, ownerId, responseText) => {
   let primary = mongoose.Types.ObjectId.isValid(bookingOrGroupId)
     ? await Booking.findById(bookingOrGroupId)
@@ -1292,12 +1236,8 @@ const respondToBookingDisputeByOwner = async (bookingOrGroupId, ownerId, respons
   return { booking: primary, venue };
 };
 
-/**
- * Chủ sân thanh toán phí hoa hồng cho hệ thống PlayNEX:
- * - Đồng bộ 100% cả đơn đặt sân (Booking) LẪN phiếu thuê dụng cụ độc lập (EquipmentRental)
- * - CHỈ quyết toán các ca đã hoàn thành (status='completed', owner_confirmed_completed=true, hoặc end_time <= now),
- *   TUYỆT ĐỐI KHÔNG ép hoàn tất các ca đặt trước trong tương lai!
- */
+//tự động cập nhật mở khóa cơ sở sân (locked -> approved) khi trả hết hoa hồng
+//hiện thông báo đã nhận quyết toán hoa hồng từ Chủ sân tới Admin
 const settleCommissionToSystem = async (
   ownerId,
   { venueId, bookingIds, verifiedAmount, transactionNo } = {}
@@ -1429,7 +1369,6 @@ const settleCommissionToSystem = async (
     rentalBulkOps.length > 0 ? EquipmentRental.bulkWrite(rentalBulkOps) : Promise.resolve(),
   ]);
 
-  // Tự động mở khóa lại các cơ sở sân của Chủ sân từng bị tạm khóa công nợ nếu đã quyết toán hết cả Booking & EquipmentRental đến hạn
   const [remainingBookings, remainingRentals] = await Promise.all([
     Booking.countDocuments({
       venue_id: { $in: venueIds },
@@ -1497,9 +1436,6 @@ const settleCommissionToSystem = async (
 
 const ownerRevenueAnalyticsService = require('./ownerRevenueAnalyticsService');
 
-/**
- * Báo cáo doanh thu đa chiều, đối chiếu tăng trưởng theo kỳ & so sánh hiệu quả từng cơ sở / sân con của chủ sân
- */
 const getOwnerRevenueReport = async (ownerId, queryOptions = {}) =>
   ownerRevenueAnalyticsService.buildOwnerRevenueReport(ownerId, queryOptions);
 

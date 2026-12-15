@@ -15,8 +15,6 @@ const bookingSchema = new mongoose.Schema(
       index: true,
     },
     venue_id: {
-      // Lưu thêm venue_id để owner query nhanh "tất cả đơn của venue của tôi"
-      // mà không cần join qua Court mỗi lần.
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Venue',
       required: true,
@@ -107,7 +105,7 @@ const bookingSchema = new mongoose.Schema(
     },
     deposit_rate: {
       type: Number,
-      default: 0.3, // 30%
+      default: 0.3,
       min: 0,
       max: 1,
     },
@@ -237,7 +235,6 @@ const bookingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Index hỗ trợ truy vấn tìm khoảng trùng lịch nhanh (court_id + khoảng thời gian)
 bookingSchema.index({ court_id: 1, start_time: 1, end_time: 1 });
 
 module.exports = mongoose.model('Booking', bookingSchema);

@@ -4,12 +4,12 @@ const { HTTP_STATUS, ROLES } = require('../constants');
 
 // @route   POST /api/auth/register
 // @access  Public
+//hiện thông báo có người dùng mới đăng ký tới Admin
 const register = async (req, res, next) => {
   try {
     const { name, email, password, phone } = req.body;
     const { user, token } = await authService.registerUser({ name, email, password, phone });
 
-    // Tạo notification cho admin về người dùng mới
     await notificationService.createNotification({
       type: 'NEW_USER',
       title: 'Người dùng mới đăng ký',

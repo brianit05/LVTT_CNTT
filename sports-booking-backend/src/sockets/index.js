@@ -5,7 +5,6 @@ const registerNotificationHandlers = require('./notificationSocket');
 const registerChatHandlers = require('./chatSocket');
 
 const initSockets = (io) => {
-  // Middleware xác thực JWT cho kết nối WebSocket (Socket.IO)
   io.use(async (socket, next) => {
     try {
       const authHeader = socket.handshake.headers?.authorization || '';
@@ -34,7 +33,6 @@ const initSockets = (io) => {
     const userId = String(socket.user._id);
     console.log(`[Socket.io] Đã xác thực kết nối: ${socket.id} (User: ${userId}, Role: ${socket.user.role})`);
 
-    // Tự động đưa người dùng vào phòng thông báo riêng của chính họ
     socket.join(`user_${userId}`);
     if (socket.user.role === ROLES.ADMIN) {
       socket.join('admin_notifications');

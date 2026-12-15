@@ -139,10 +139,8 @@ watch(
       >
         <div class="relative w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden rounded-3xl border-2 border-slate-900/10 bg-white shadow-2xl my-auto animate-in fade-in zoom-in-95 duration-200">
           
-          <!-- Top Accent Bar -->
           <div class="h-2 bg-[#BEEA4E] shrink-0"></div>
 
-          <!-- Close Button -->
           <button
             type="button"
             class="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-slate-100/90 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition cursor-pointer shadow-sm"
@@ -152,15 +150,12 @@ watch(
             <font-awesome-icon icon="fa-solid fa-xmark" class="text-sm" />
           </button>
 
-          <!-- Scrollable Content Area -->
           <div class="overflow-y-auto flex-1 overscroll-contain">
-            <!-- Loading State -->
             <div v-if="loading" class="py-16 text-center">
               <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-[#76933d] mb-3"></div>
               <p class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Đang tải hồ sơ người dùng...</p>
             </div>
 
-            <!-- Error State -->
             <div v-else-if="errorMsg" class="p-8 text-center">
               <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 mb-3 text-xl">
                 <font-awesome-icon icon="fa-solid fa-triangle-exclamation" />
@@ -176,18 +171,14 @@ watch(
               </button>
             </div>
 
-            <!-- Content Body -->
             <div v-else-if="userData" class="p-6 sm:p-7 space-y-5">
               
-              <!-- User Header (Avatar + Name + Role) -->
               <div class="flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-left sm:pr-8">
-                <!-- Avatar tròn bên trái -->
                 <div class="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-slate-900/15 bg-[#BEEA4E] text-2xl font-extrabold uppercase text-slate-950 overflow-hidden shadow-md">
                   <img v-if="userData.avatar" :src="userData.avatar" :alt="userData.name" class="h-full w-full object-cover" />
                   <template v-else>{{ userData.name?.charAt(0)?.toUpperCase() || 'P' }}</template>
                 </div>
 
-                <!-- Name & Role bên phải -->
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
                     <h3 class="font-display text-2xl font-extrabold text-slate-900 leading-tight">
@@ -213,9 +204,6 @@ watch(
                 </div>
               </div>
 
-              <!-- ========================================================
-                   TRƯỜNG HỢP 1: TÀI KHOẢN ADMIN (RIÊNG TƯ)
-                   ======================================================== -->
               <div v-if="isPrivate || userData.role === 'admin'" class="rounded-2xl border-2 border-purple-200 bg-purple-50/70 p-5 text-center space-y-2.5">
                 <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-100 text-purple-700 text-xl shadow-sm border border-purple-200">
                   <font-awesome-icon icon="fa-solid fa-user-shield" />
@@ -228,12 +216,8 @@ watch(
                 </p>
               </div>
 
-              <!-- ========================================================
-                   TRƯỜNG HỢP 2 & 3: TÀI KHOẢN THÀNH VIÊN HOẶC CHỦ SÂN
-                   ======================================================== -->
               <template v-else>
                 
-                <!-- 3 Thẻ Thống kê: Số bài đăng | Số lần đặt sân | Số đánh giá -->
                 <div class="grid grid-cols-3 gap-2.5">
                   <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-3 text-center shadow-sm">
                     <div class="flex items-center justify-center gap-1 text-slate-500 mb-0.5">
@@ -263,7 +247,6 @@ watch(
                   </div>
                 </div>
 
-                <!-- Hạng thành viên / Hạng chủ sân & Chỉ số Uy tín (Tính toán tự động) -->
                 <div class="rounded-2xl border border-slate-200 bg-gradient-to-r from-[#F3FCE0]/80 via-white to-slate-50 p-4 shadow-sm space-y-2.5">
                   <div class="flex items-center justify-between gap-3">
                     <div class="flex items-center gap-2.5 min-w-0">
@@ -301,7 +284,6 @@ watch(
                     </div>
                   </div>
 
-                  <!-- Thanh tiến trình thăng hạng -->
                   <div v-if="membershipTier?.progressPercent !== undefined" class="space-y-1">
                     <div class="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
                       <div
@@ -312,7 +294,6 @@ watch(
                   </div>
                 </div>
 
-                <!-- DANH SÁCH SÂN CỦA CHỦ SÂN (Chỉ hiện khi tài khoản là Chủ sân) -->
                 <div v-if="userData.role === 'owner'" class="space-y-3 pt-2 border-t border-slate-100">
                   <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
@@ -365,7 +346,6 @@ watch(
                   </div>
                 </div>
 
-                <!-- Friendship Action Button (Nếu người xem đã đăng nhập và không phải chính mình) -->
                 <div v-if="auth.isAuthenticated && !isSelf" class="pt-3 border-t border-slate-100">
                   <template v-if="!friendship">
                     <button
@@ -414,7 +394,6 @@ watch(
             </div>
           </div>
 
-          <!-- Modal Footer -->
           <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end shrink-0">
             <button
               type="button"

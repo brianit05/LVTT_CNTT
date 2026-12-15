@@ -6,15 +6,11 @@ import AuthShell from '../components/auth/AuthShell.vue'
 
 const router = useRouter()
 
-// --- FLOW STEPS: 1 = Input/Method, 2 = Verify OTP, 3 = Reset Password, 4 = Success ---
 const currentStep = ref(1)
 
-// --- METHOD SELECTION ---
-// 'email' (active), 'phone' (mockup UI / coming soon)
 const selectedMethod = ref('email')
 const showPhoneMockupNotice = ref(false)
 
-// --- FORM DATA ---
 const form = reactive({
   email: '',
   phone: '0988***999',
@@ -23,21 +19,17 @@ const form = reactive({
   confirmPassword: '',
 })
 
-// --- STATE MANAGEMENT ---
 const resetToken = ref('')
 const loading = ref(false)
 const errorMsg = ref('')
 const successMsg = ref('')
 
-// Password toggles
 const showNewPassword = ref(false)
 const showConfirmPassword = ref(false)
 
-// Countdown timer for OTP Resend
 const resendCooldown = ref(0)
 let timerInterval = null
 
-// References to 6 OTP input elements
 const otpInputs = ref([])
 
 function startCooldown(seconds = 60) {
@@ -75,9 +67,6 @@ function selectMethod(method) {
   showPhoneMockupNotice.value = false
 }
 
-// ----------------------------------------------------
-// STEP 1: REQUEST OTP VIA EMAIL
-// ----------------------------------------------------
 async function handleRequestOtp() {
   errorMsg.value = ''
   successMsg.value = ''
@@ -98,7 +87,6 @@ async function handleRequestOtp() {
     currentStep.value = 2
     startCooldown(60)
 
-    // Focus vào ô OTP đầu tiên sau khi chuyển bước
     nextTick(() => {
       if (otpInputs.value && otpInputs.value[0]) {
         otpInputs.value[0].focus()
@@ -114,26 +102,20 @@ async function handleRequestOtp() {
   }
 }
 
-// ----------------------------------------------------
-// STEP 2: OTP INPUT HANDLERS & VERIFY
-// ----------------------------------------------------
 function handleOtpInput(index, event) {
   const value = event.target.value
 
-  // Chỉ cho phép chữ số
   if (!/^\d*$/.test(value)) {
     form.otpDigits[index] = ''
     return
   }
 
-  // Nếu người dùng nhập 1 chữ số, chuyển focus sang ô tiếp theo
   if (value.length === 1 && index < 5) {
     nextTick(() => {
       otpInputs.value[index + 1]?.focus()
     })
   }
 
-  // Nếu đủ 6 số, tự động trigger xác minh
   const fullOtp = form.otpDigits.join('')
   if (fullOtp.length === 6) {
     handleVerifyOtp()
@@ -141,7 +123,6 @@ function handleOtpInput(index, event) {
 }
 
 function handleOtpKeydown(index, event) {
-  // Xử lý phím Backspace để quay lại ô trước
   if (event.key === 'Backspace' && !form.otpDigits[index] && index > 0) {
     otpInputs.value[index - 1]?.focus()
   }
@@ -201,9 +182,6 @@ function goBackToStep1() {
   form.otpDigits = ['', '', '', '', '', '']
 }
 
-// ----------------------------------------------------
-// STEP 3: SUBMIT NEW PASSWORD
-// ----------------------------------------------------
 async function handleResetPassword() {
   errorMsg.value = ''
 
@@ -227,7 +205,6 @@ async function handleResetPassword() {
 
     currentStep.value = 4
 
-    // Tự động chuyển về login sau 4 giây
     setTimeout(() => {
       router.push('/login')
     }, 4000)
@@ -245,7 +222,6 @@ async function handleResetPassword() {
 <template>
   <AuthShell>
     <div class="forgot-wrapper">
-      <!-- Top Steps Indicator -->
       <div class="steps-progress-bar">
         <div class="step-badge" :class="{ 'step-badge--active': currentStep >= 1, 'step-badge--done': currentStep > 1 }">
           <span class="step-num">1</span>
@@ -263,9 +239,6 @@ async function handleResetPassword() {
         </div>
       </div>
 
-      <!-- ========================================================
-           BƯỚC 1: CHỌN PHƯƠNG THỨC & NHẬP EMAIL
-      ========================================================= -->
       <div v-if="currentStep === 1" class="step-pane">
         <div class="form-header">
           <div class="form-badge">
@@ -280,9 +253,7 @@ async function handleResetPassword() {
           </p>
         </div>
 
-        <!-- METHOD SELECTION CARDS (Email vs Phone Mockup) -->
         <div class="method-cards-grid">
-          <!-- Option 1: Email (Functional) -->
           <div
             class="method-card"
             :class="{ 'method-card--active': selectedMethod === 'email' }"
@@ -301,7 +272,6 @@ async function handleResetPassword() {
             <div class="method-desc">Gửi mã OTP 6 số bảo mật đến hộp thư Gmail/Email của bạn.</div>
           </div>
 
-          <!-- Option 2: Phone (UI Mockup / Coming Soon) -->
           <div
             class="method-card method-card--mockup"
             :class="{ 'method-card--active': selectedMethod === 'phone' }"
@@ -320,7 +290,6 @@ async function handleResetPassword() {
           </div>
         </div>
 
-        <!-- Friendly Notice if clicking Phone Mockup -->
         <div v-if="showPhoneMockupNotice" class="phone-notice-card">
           <span class="notice-icon">ℹ️</span>
           <div>
@@ -328,7 +297,6 @@ async function handleResetPassword() {
           </div>
         </div>
 
-        <!-- Form Email Submit -->
         <form class="space-y-4 mt-5" @submit.prevent="handleRequestOtp">
           <div class="form-group">
             <label for="forgot-email" class="form-label">Địa chỉ Email tài khoản</label>
@@ -373,9 +341,6 @@ async function handleResetPassword() {
         </div>
       </div>
 
-      <!-- ========================================================
-           BƯỚC 2: NHẬP MÃ XÁC THỰC OTP (6 SỐ)
-      ========================================================= -->
       <div v-else-if="currentStep === 2" class="step-pane">
         <div class="form-header">
           <div class="form-badge">
@@ -392,7 +357,6 @@ async function handleResetPassword() {
         </div>
 
         <form class="space-y-5" @submit.prevent="handleVerifyOtp">
-          <!-- 6 Ô NHẬP OTP -->
           <div class="otp-inputs-grid" @paste="handleOtpPaste">
             <input
               v-for="(_, index) in form.otpDigits"
@@ -422,7 +386,6 @@ async function handleResetPassword() {
             </svg>
           </button>
 
-          <!-- Resend Timer & Go back -->
           <div class="flex items-center justify-between text-xs text-slate-500 pt-2">
             <button
               type="button"
@@ -444,9 +407,6 @@ async function handleResetPassword() {
         </form>
       </div>
 
-      <!-- ========================================================
-           BƯỚC 3: THIẾT LẬP MẬT KHẨU MỚI
-      ========================================================= -->
       <div v-else-if="currentStep === 3" class="step-pane">
         <div class="form-header">
           <div class="form-badge">
@@ -462,7 +422,6 @@ async function handleResetPassword() {
         </div>
 
         <form class="space-y-4" @submit.prevent="handleResetPassword">
-          <!-- Mật khẩu mới -->
           <div class="form-group">
             <label for="new-password" class="form-label">Mật khẩu mới</label>
             <div class="input-container">
@@ -498,7 +457,6 @@ async function handleResetPassword() {
             </div>
           </div>
 
-          <!-- Xác nhận mật khẩu mới -->
           <div class="form-group">
             <label for="confirm-password" class="form-label">Xác nhận mật khẩu mới</label>
             <div class="input-container">
@@ -549,9 +507,6 @@ async function handleResetPassword() {
         </form>
       </div>
 
-      <!-- ========================================================
-           BƯỚC 4: THÔNG BÁO THÀNH CÔNG
-      ========================================================= -->
       <div v-else-if="currentStep === 4" class="step-pane text-center py-6">
         <div class="success-icon-wrap">
           <svg viewBox="0 0 24 24" fill="none" class="w-12 h-12 text-turf" stroke="currentColor" stroke-width="2.5">
@@ -585,10 +540,6 @@ async function handleResetPassword() {
 .forgot-wrapper {
   width: 100%;
 }
-
-/* =========================================================
-   STEPS PROGRESS BAR
-========================================================= */
 .steps-progress-bar {
   display: flex;
   align-items: center;
@@ -647,10 +598,6 @@ async function handleResetPassword() {
 .step-connector--active {
   background: #7ca811;
 }
-
-/* =========================================================
-   METHOD SELECTION CARDS
-========================================================= */
 .method-cards-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -762,10 +709,6 @@ async function handleResetPassword() {
 .notice-icon {
   font-size: 1rem;
 }
-
-/* =========================================================
-   OTP DIGITS INPUTS
-========================================================= */
 .otp-inputs-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -832,10 +775,6 @@ async function handleResetPassword() {
   color: #94a3b8;
   cursor: not-allowed;
 }
-
-/* =========================================================
-   FORM ELEMENTS & SHARED STYLES
-========================================================= */
 .form-header {
   margin-bottom: 1.6rem;
 }
@@ -1044,8 +983,6 @@ async function handleResetPassword() {
   color: #7ca811;
   text-decoration: underline;
 }
-
-/* Success State */
 .success-icon-wrap {
   display: inline-flex;
   align-items: center;

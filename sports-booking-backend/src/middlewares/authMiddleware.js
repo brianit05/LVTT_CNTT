@@ -79,7 +79,6 @@ const optionalProtect = async (req, res, next) => {
       req.user = user;
     }
   } catch (err) {
-    // Ignore invalid token for optional auth
   }
 
   next();

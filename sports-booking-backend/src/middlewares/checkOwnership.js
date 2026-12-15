@@ -48,11 +48,6 @@ const checkOwnership = (
   };
 };
 
-/**
- * Middleware riêng cho Court: Court không lưu owner_id trực tiếp, mà thông qua
- * Venue cha (court.venue_id -> venue.owner_id). Nên cần join 1 bước trước khi
- * so sánh quyền sở hữu.
- */
 const Court = require('../models/Court');
 const Venue = require('../models/Venue');
 

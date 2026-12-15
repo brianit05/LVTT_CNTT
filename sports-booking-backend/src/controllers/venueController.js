@@ -5,6 +5,7 @@ const { resolveVenueCoordinates, calculateHaversineDistanceKm } = require('../ut
 
 // @route   POST /api/venues
 // @access  Private (owner)
+//hiện thông báo có yêu cầu đăng ký cơ sở sân mới tới Admin
 const createVenue = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
@@ -97,6 +98,7 @@ const getVenue = async (req, res, next) => {
 
 // @route   PUT /api/venues/:id
 // @access  Private (owner của venue đó hoặc admin) — req.venue được gắn bởi checkOwnership
+//hiện thông báo yêu cầu hậu kiểm thay đổi thông tin pháp lý sân tới Admin
 const updateVenue = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });

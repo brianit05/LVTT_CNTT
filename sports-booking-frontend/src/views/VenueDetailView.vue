@@ -60,9 +60,8 @@ const showRatingModal = ref(false)
 const ratingForm = ref({ score: 5, comment: '' })
 const submittingRating = ref(false)
 
-// Payment, Deposit, Equipment Rental & Post-Booking Matchmaking state
-const selectedPaymentMethod = ref('vnpay') // 'vnpay' | 'cash'
-const depositRate = ref(0.3) // 0.3 | 0.5 | 1.0
+const selectedPaymentMethod = ref('vnpay')
+const depositRate = ref(0.3)
 const bookingNote = ref('')
 const availableEquipment = ref([])
 const loadingEquipment = ref(false)
@@ -562,7 +561,6 @@ async function fetchEquipmentAvailability() {
     const items = data?.data?.items || []
     availableEquipment.value = items
 
-    // Clamp selected quantities to real-time remaining stock
     const nextQty = { ...selectedEquipmentQty.value }
     for (const eq of items) {
       const key = String(eq._id)
@@ -730,7 +728,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
 
 <template>
   <div class="min-h-screen bg-[#F8FAFC] text-slate-900 font-body antialiased selection:bg-[#BEEA4E] selection:text-slate-950">
-    <!-- Skeleton Loading State -->
     <div v-if="loading" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 space-y-6">
       <div class="h-20 rounded-2xl bg-slate-200/60 animate-pulse"></div>
       <div class="h-80 rounded-3xl bg-slate-200/60 animate-pulse"></div>
@@ -740,7 +737,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
       </div>
     </div>
 
-    <!-- Error State -->
     <div v-else-if="!venue" class="mx-auto max-w-2xl px-4 py-24 text-center">
       <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 mb-4">
         <font-awesome-icon icon="fa-solid fa-triangle-exclamation" class="text-xl" />
@@ -758,14 +754,9 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
       </RouterLink>
     </div>
 
-    <!-- Main Venue Detail Content -->
     <div v-else class="pb-20">
-      <!-- =========================================================================
-           CLEAN EDITORIAL HEADER & BENTO GALLERY (NO MUDDY GRADIENT, NO BADGE SOUP)
-           ========================================================================= -->
       <header class="bg-white border-b border-slate-200/80">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-8 space-y-6">
-          <!-- Row 1: Subtle Breadcrumb & Verified Status -->
           <div class="flex items-center justify-between gap-4 text-xs">
             <div class="flex items-center gap-2 text-slate-500 font-medium min-w-0">
               <RouterLink
@@ -787,16 +778,13 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
             </span>
           </div>
 
-          <!-- Row 2: Clean Venue Title + Single-Line Metadata + Cohesive Metrics Strip -->
           <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
-            <!-- Left: Title & Calm Inline Metadata -->
             <div class="space-y-2.5 min-w-0">
               <h1 class="font-body text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-950 leading-snug">
                 {{ venue.name }}
               </h1>
 
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-slate-600">
-                <!-- Rating -->
                 <span class="inline-flex items-center gap-1 font-semibold text-slate-900 tabular-nums">
                   <font-awesome-icon icon="fa-solid fa-star" class="text-amber-500 text-xs" />
                   <template v-if="hasVenueRating">
@@ -808,14 +796,12 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
 
                 <span class="text-slate-300">·</span>
 
-                <!-- Sport Category -->
                 <span class="font-medium text-slate-700">
                   {{ (venue.sports || ['Thể thao']).join(', ') }}
                 </span>
 
                 <span class="text-slate-300">·</span>
 
-                <!-- Address -->
                 <span class="inline-flex items-center gap-1.5 text-slate-600">
                   <font-awesome-icon icon="fa-solid fa-location-dot" class="text-slate-400 text-xs" />
                   <span>{{ fullVenueAddress }}</span>
@@ -823,7 +809,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
               </div>
             </div>
 
-            <!-- Right: Unified Metrics Strip (1 Font Family, Tabular Figures, Zero Clashing Colors) -->
             <div class="inline-flex items-center divide-x divide-slate-200/90 rounded-2xl border border-slate-200/90 bg-slate-50/70 px-2 py-2.5 self-start lg:self-auto shrink-0">
               <div class="px-3.5 sm:px-4">
                 <span class="block text-[11px] font-medium text-slate-500">Giờ mở cửa</span>
@@ -848,14 +833,11 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
             </div>
           </div>
 
-          <!-- Row 3: Bento Photo Showcase (Balanced Proportions & Lightbox) -->
           <div class="rounded-[1.75rem] bg-white p-2 shadow-[0_8px_30px_rgb(15,23,42,0.05)] ring-1 ring-slate-200/80">
-            <!-- Multi-Image Asymmetric Bento -->
             <div
               v-if="secondaryImages.length > 0"
               class="grid grid-cols-1 md:grid-cols-12 gap-2.5 h-[280px] sm:h-[380px] lg:h-[460px] rounded-[1.35rem] overflow-hidden"
             >
-              <!-- Main Showcase Image -->
               <div class="md:col-span-8 relative h-full bg-slate-200 overflow-hidden group">
                 <img
                   :src="activeHeroImage"
@@ -896,7 +878,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                 </div>
               </div>
 
-              <!-- Side Stacked Photos -->
               <div
                 class="hidden md:grid md:col-span-4 gap-2.5 h-full"
                 :class="secondaryImages.length > 1 ? 'grid-rows-2' : 'grid-rows-1'"
@@ -926,7 +907,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
               </div>
             </div>
 
-            <!-- Single Image Wide Frame -->
             <div
               v-else
               class="relative h-[280px] sm:h-[380px] lg:h-[440px] w-full overflow-hidden rounded-[1.35rem] bg-slate-200 group"
@@ -952,14 +932,9 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
         </div>
       </header>
 
-      <!-- =========================================================================
-           MAIN TWO-COLUMN WORKSPACE (LEFT: DETAILS & MAP, RIGHT: STICKY BOOKING)
-           ========================================================================= -->
       <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <!-- LEFT COLUMN: Venue Info, Google Maps & Reviews -->
           <div class="lg:col-span-7 space-y-6">
-            <!-- Description & Amenities -->
             <section class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 shadow-[0_8px_30px_rgb(15,23,42,0.03)]">
               <h2 class="font-body text-lg font-bold tracking-tight text-slate-900">
                 Giới thiệu cơ sở &amp; Tiện ích
@@ -972,7 +947,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                 }}
               </p>
 
-              <!-- Promotions / Quick Updates integrated cleanly -->
               <div
                 v-if="venue.quick_updates?.length"
                 class="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50 p-4 space-y-2"
@@ -993,7 +967,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                 </ul>
               </div>
 
-              <!-- Amenities -->
               <div class="mt-6 pt-5 border-t border-slate-100">
                 <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
                   Tiện ích đi kèm
@@ -1029,7 +1002,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                 </div>
               </div>
 
-              <!-- Equipment Rental Showcase -->
               <div
                 v-if="activeVenueEquipment.length"
                 class="mt-6 pt-5 border-t border-slate-100"
@@ -1110,10 +1082,8 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
               </div>
             </section>
 
-            <!-- Google Maps Card -->
             <VenueMapCard :venue="venue" />
 
-            <!-- Verified Reviews Card -->
             <section class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 shadow-[0_8px_30px_rgb(15,23,42,0.03)]">
               <div class="flex items-center justify-between pb-4 border-b border-slate-100 flex-wrap gap-3">
                 <div>
@@ -1227,10 +1197,8 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
             </section>
           </div>
 
-          <!-- RIGHT COLUMN: Sticky Booking Card -->
           <div class="lg:col-span-5">
             <aside class="sticky top-20 rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_12px_40px_rgb(15,23,42,0.06)]">
-              <!-- Card Header -->
               <div class="flex items-center justify-between pb-4 border-b border-slate-100">
                 <div>
                   <h3 class="font-body text-lg font-bold tracking-tight text-slate-900">
@@ -1246,7 +1214,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
               </div>
 
               <div class="mt-5 space-y-5">
-                <!-- STEP 1: COURT SELECTOR -->
                 <div v-if="orderedCourts.length">
                   <div class="flex items-center justify-between mb-2">
                     <label class="text-xs font-semibold text-slate-700">
@@ -1301,7 +1268,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                     </button>
                   </div>
 
-                  <!-- Peak Pricing Info -->
                   <div
                     v-if="primaryCourt?.pricingRules?.length"
                     class="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 tabular-nums"
@@ -1318,7 +1284,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   </div>
                 </div>
 
-                <!-- STEP 2: DATE -->
                 <div>
                   <div class="flex items-center justify-between mb-2">
                     <label class="text-xs font-semibold text-slate-700">
@@ -1363,7 +1328,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   </p>
                 </div>
 
-                <!-- STEP 3: TIME SLOT MATRIX -->
                 <div>
                   <div class="flex items-center justify-between mb-2">
                     <label class="text-xs font-semibold text-slate-700">
@@ -1428,7 +1392,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   </div>
                 </div>
 
-                <!-- STEP 4: EQUIPMENT RENTAL AT VENUE (OPTIONAL) -->
                 <div v-if="activeVenueEquipment.length" class="space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <label class="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5">
@@ -1531,7 +1494,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   </div>
                 </div>
 
-                <!-- STEP 5: OPTIONAL NOTE -->
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1.5">
                     Ghi chú đặt sân <span class="font-normal text-slate-400">(không bắt buộc)</span>
@@ -1545,7 +1507,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   />
                 </div>
 
-                <!-- STEP 6: PAYMENT METHOD -->
                 <div class="space-y-2.5">
                   <span class="block text-xs font-semibold text-slate-700">
                     Phương thức thanh toán
@@ -1607,7 +1568,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                     </button>
                   </div>
 
-                  <!-- Deposit Rate Pills -->
                   <div v-if="selectedPaymentMethod === 'vnpay'" class="grid grid-cols-3 gap-1.5 pt-1">
                     <button
                       v-for="rateOpt in [
@@ -1630,7 +1590,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   </div>
                 </div>
 
-                <!-- ORDER SUMMARY -->
                 <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2 tabular-nums">
                   <div class="flex items-center justify-between text-xs">
                     <span class="text-slate-500">Sân chọn</span>
@@ -1679,7 +1638,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   </div>
                 </div>
 
-                <!-- Feedback Messages -->
                 <div
                   v-if="errorMsg"
                   class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800 flex items-start gap-2"
@@ -1713,7 +1671,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
                   </div>
                 </div>
 
-                <!-- Primary CTA -->
                 <button
                   type="button"
                   class="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#BEEA4E] hover:bg-[#b5e242] active:scale-[0.99] py-3.5 px-5 text-sm font-bold text-slate-950 shadow-xs border border-slate-950/10 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
@@ -1735,7 +1692,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
       </main>
     </div>
 
-    <!-- Rating Modal -->
     <Teleport to="body">
       <div
         v-if="showRatingModal"
@@ -1835,7 +1791,6 @@ watch([() => venue.value?._id, selectedDate, rangeStart, rangeEnd], () => {
       @created="fetchEquipmentAvailability"
     />
 
-    <!-- Fullscreen Image Lightbox (Uncropped Clear View) -->
     <Teleport to="body">
       <div
         v-if="isLightboxOpen"

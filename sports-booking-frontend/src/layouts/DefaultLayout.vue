@@ -21,7 +21,6 @@ const route = useRoute()
     >
       <div class="mx-auto max-w-[1200px]">
         <div class="grid grid-cols-1 gap-10 md:grid-cols-[1.4fr_1fr_1fr] md:gap-12">
-          <!-- BRAND -->
           <div>
             <RouterLink to="/" class="inline-flex items-center transition hover:opacity-90">
               <img src="../assets/logo.png" alt="PlayNEX" class="w-[250px] h-auto object-contain" />
@@ -31,7 +30,6 @@ const route = useRoute()
             </p>
           </div>
 
-          <!-- QUICK LINKS -->
           <div>
             <p class="text-xs font-bold uppercase tracking-[0.2em] text-[#c7f36b]">Truy cập nhanh</p>
             <div class="mt-5 space-y-3 text-sm">
@@ -42,7 +40,6 @@ const route = useRoute()
             </div>
           </div>
 
-          <!-- CONTACT -->
           <div>
             <p class="text-xs font-bold uppercase tracking-[0.2em] text-[#c7f36b]">Liên hệ với chúng tôi</p>
             <div class="mt-5 space-y-3 text-sm">

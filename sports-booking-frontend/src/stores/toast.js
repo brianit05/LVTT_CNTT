@@ -3,7 +3,7 @@ import { ref } from 'vue'
 
 export const useToastStore = defineStore('toast', () => {
   const message = ref('')
-  const type = ref('info') // 'info' | 'success' | 'warning' | 'error'
+  const type = ref('info')
   let timer = null
 
   const show = (msg, toastType = 'warning', duration = 5000) => {

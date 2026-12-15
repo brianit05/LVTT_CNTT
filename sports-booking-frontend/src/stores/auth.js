@@ -4,8 +4,8 @@ import { disconnectSocket } from '../services/notificationSocket'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    user: JSON.parse(localStorage.getItem('sanviet_user') || sessionStorage.getItem('sanviet_user') || 'null'),
-    token: localStorage.getItem('sanviet_token') || sessionStorage.getItem('sanviet_token') || null,
+    user: JSON.parse(sessionStorage.getItem('sanviet_user') || localStorage.getItem('sanviet_user') || 'null'),
+    token: sessionStorage.getItem('sanviet_token') || localStorage.getItem('sanviet_token') || null,
   }),
 
   getters: {
@@ -58,7 +58,7 @@ export const useAuthStore = defineStore('auth', {
             }
           : { ...user, membershipTier, activityStats }
         this.user = mergedUser
-        const storage = localStorage.getItem('sanviet_token') ? localStorage : sessionStorage
+        const storage = sessionStorage.getItem('sanviet_token') ? sessionStorage : localStorage
         storage.setItem('sanviet_user', JSON.stringify(mergedUser))
         return mergedUser
       } catch (err) {
@@ -86,7 +86,7 @@ export const useAuthStore = defineStore('auth', {
           }
         : { ...user, membershipTier, activityStats }
       this.user = mergedUser
-      const storage = localStorage.getItem('sanviet_token') ? localStorage : sessionStorage
+      const storage = sessionStorage.getItem('sanviet_token') ? sessionStorage : localStorage
       storage.setItem('sanviet_user', JSON.stringify(mergedUser))
       return mergedUser
     },

@@ -16,7 +16,6 @@ const isOwnerFromApi = ref(false)
 const myRequests = ref([])
 const showVenueModal = ref(false)
 
-// Chỉ tài khoản có vai trò 'owner' mới được phép đăng ký cơ sở sân mới
 const isOwner = computed(() => auth.user?.role === 'owner' || isOwnerFromApi.value)
 const isAdminAccount = computed(() => auth.user?.role === 'admin')
 
@@ -110,13 +109,11 @@ onMounted(checkOwnerStatus)
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-[#BEEA4E] selection:text-slate-950 pb-20">
-    <!-- Hero Header Banner -->
     <header class="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-[#F3FCE0] via-white to-slate-50 pt-10 pb-12 px-4 sm:px-6 lg:px-8">
       <div class="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-[#BEEA4E]/25 blur-3xl"></div>
       <div class="pointer-events-none absolute -right-40 top-0 h-96 w-96 rounded-full bg-cyan-200/30 blur-3xl"></div>
 
       <div class="mx-auto max-w-7xl relative">
-        <!-- Status & Navigation Top Bar -->
         <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div class="inline-flex items-center gap-2 rounded-full border border-slate-900/15 bg-[#BEEA4E] px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-sm">
             <font-awesome-icon icon="fa-solid fa-handshake" class="text-xs" />
@@ -150,7 +147,6 @@ onMounted(checkOwnerStatus)
           </div>
         </div>
 
-        <!-- Main Title & Description -->
         <div class="max-w-3xl">
           <div class="space-y-4 max-w-3xl mt-2 text-left">
             <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase tracking-tight text-slate-950 leading-tight">
@@ -197,9 +193,7 @@ onMounted(checkOwnerStatus)
       </div>
     </header>
 
-    <!-- Main Content Container -->
     <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 space-y-12">
-      <!-- SECTION 1: LỢI ÍCH KHI TRỞ THÀNH CHỦ SÂN -->
       <section class="space-y-6">
         <div class="text-center max-w-2xl mx-auto">
           <span class="text-xs font-extrabold uppercase tracking-widest text-[#76933d] block mb-1">
@@ -270,10 +264,8 @@ onMounted(checkOwnerStatus)
         </div>
       </section>
 
-      <!-- SECTION 2: 2 ACTION CARDS (ĐĂNG KÝ CHỦ SÂN + ĐĂNG KÝ SÂN MỚI) -->
       <section id="register-section" class="pt-6 border-t border-slate-200">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-          <!-- Card 1: Đăng ký làm chủ sân (become_owner request) -->
           <div class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm relative overflow-hidden flex flex-col justify-between h-full">
             <div class="absolute inset-x-0 top-0 h-2 bg-slate-950"></div>
 
@@ -292,7 +284,6 @@ onMounted(checkOwnerStatus)
                 Dành cho cá nhân hoặc đơn vị muốn nâng cấp tài khoản người chơi thành tài khoản Chủ sân đối tác trên hệ thống PlayNEX.
               </p>
 
-              <!-- State when already Owner -->
               <div
                 v-if="isOwner"
                 class="mt-6 rounded-2xl bg-[#F3FCE0] border border-slate-900/10 p-5 text-slate-900 space-y-3"
@@ -321,7 +312,6 @@ onMounted(checkOwnerStatus)
                 </div>
               </div>
 
-              <!-- State when Admin visits this page -->
               <div
                 v-else-if="isAdminAccount"
                 class="mt-6 rounded-2xl bg-slate-100 border border-slate-200 p-5 text-slate-800 space-y-2.5"
@@ -340,7 +330,6 @@ onMounted(checkOwnerStatus)
                 </RouterLink>
               </div>
 
-              <!-- State when Player has a PENDING become_owner request -->
               <div
                 v-else-if="pendingBecomeOwnerRequest"
                 class="mt-6 rounded-2xl bg-amber-50 border border-amber-200 p-5 text-slate-900 space-y-3"
@@ -369,7 +358,6 @@ onMounted(checkOwnerStatus)
                 </button>
               </div>
 
-              <!-- Form for Regular Player -->
               <form v-else class="mt-6 space-y-4" @submit.prevent="submitOwnerRequest">
                 <div
                   v-if="latestRejectedBecomeOwnerRequest"
@@ -422,7 +410,6 @@ onMounted(checkOwnerStatus)
             </div>
           </div>
 
-          <!-- Card 2: Đăng ký Cơ sở sân mới (Dùng chung 100% cùng 1 Form chuẩn OwnerVenueFormModal) -->
           <div class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm relative overflow-hidden flex flex-col justify-between h-full">
             <div class="absolute inset-x-0 top-0 h-2" :class="isOwner ? 'bg-[#BEEA4E]' : 'bg-slate-300'"></div>
 
@@ -512,7 +499,6 @@ onMounted(checkOwnerStatus)
       </section>
     </main>
 
-    <!-- Dùng chung duy nhất 1 Form chuẩn OwnerVenueFormModal cho toàn bộ hệ thống -->
     <OwnerVenueFormModal
       v-model="showVenueModal"
       :venue="null"

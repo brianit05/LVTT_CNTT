@@ -171,7 +171,6 @@ const getDashboardData = async () => {
     OwnerRequest.countDocuments({ status: 'pending' }),
     Booking.countDocuments(),
     Booking.countDocuments({ createdAt: { $gte: monthAgo } }),
-    // Tổng giá trị giao dịch GMV tháng này (không tính đơn khách vãng lai miễn hoa hồng)
     Booking.aggregate([
       {
         $match: {
@@ -338,7 +337,6 @@ const getDashboardData = async () => {
     },
   ];
 
-  // Đo lường tài nguyên thực tế từ tiến trình Node.js, OS và kết nối Mongoose
   const memUsage = process.memoryUsage();
   const heapUsedMb = Math.round(memUsage.heapUsed / (1024 * 1024));
   const heapTotalMb = Math.max(1, Math.round(memUsage.heapTotal / (1024 * 1024)));
@@ -529,6 +527,8 @@ const getOwners = async () => {
   });
 };
 
+//tự động cập nhật khóa toàn bộ cơ sở sân (approved -> locked) khi chủ sân nợ hoa hồng vượt hạn mức
+//hiện thông báo nhắc nợ hoặc khóa sân do quá hạn hoa hồng tới Chủ sân
 const handleOwnerDebtAction = async (ownerId, action, reason = '', adminUser = null) => {
   const owner = await User.findById(ownerId);
   if (!owner || owner.role !== 'owner') {
@@ -667,100 +667,15 @@ const getBookingDetail = async (id) => {
 };
 
 const updateBookingStatus = async (id, status, cancel_reason = '', reviewerUser = null) => {
-  if (status === 'confirmed') {
-    const err = new Error(
-      'Quản trị viên không xác nhận nhận khách thay Chủ sân. Chỉ Chủ sân trực tiếp vận hành mới được xác nhận đơn pending.'
-    );
-    err.statusCode = 403;
-    throw err;
-  }
-
-  const booking = await Booking.findById(id);
-  if (!booking) return null;
-
-  const now = new Date();
-  const cleanReason = String(cancel_reason || '').trim();
-  const updateFields = { status };
-  if (status === 'cancelled') {
-    updateFields.cancelled_by = 'admin';
-    updateFields.cancelled_at = now;
-    if (cleanReason) {
-      updateFields.cancel_reason = cleanReason;
-    }
-    if (booking.deposit_paid && (!booking.dispute_status || booking.dispute_status === 'none')) {
-      updateFields.dispute_status = 'refunded';
-      updateFields.refunded_at = now;
-      updateFields.dispute_resolved_note = cleanReason || 'Ban quản trị hủy đơn và hoàn tiền cọc cho khách hàng.';
-    }
-  } else if (cleanReason) {
-    updateFields.cancel_reason = cleanReason;
-  }
-
-  if (booking.group_id) {
-    await Booking.updateMany({ group_id: booking.group_id }, { $set: updateFields });
-    Object.assign(booking, updateFields);
-  } else {
-    Object.assign(booking, updateFields);
-    await booking.save();
-  }
-
-  if (status === 'cancelled') {
-    const { syncBookingCancellationSideEffects } = require('./bookingService');
-    await syncBookingCancellationSideEffects(
-      [booking._id, booking.group_id].filter(Boolean),
-      cleanReason || 'Quản trị viên hủy đơn đặt sân'
-    );
-  }
-
-  await auditService.recordAuditLog({
-    adminUser: reviewerUser,
-    action: `BOOKING_${String(status).toUpperCase()}`,
-    targetType: 'booking',
-    targetId: booking._id,
-    summary: `Cập nhật trạng thái đơn #${String(booking._id).slice(-6).toUpperCase()} sang ${status}`,
-    metadata: { status, cancel_reason },
-  });
-
-  // Gửi thông báo cho khách hàng
-  try {
-    const isCancelled = status === 'cancelled';
-    const isCompleted = status === 'completed';
-
-    let title = 'Cập nhật trạng thái đơn đặt sân';
-    let message = `Đơn đặt sân của bạn đã được Admin cập nhật sang trạng thái: ${status}`;
-
-    if (isCancelled) {
-      title = 'Đơn đặt sân đã bị hủy bởi Quản trị viên';
-      message = `Đơn đặt sân của bạn đã bị hủy.${cancel_reason ? ` Lý do: ${cancel_reason}` : ''}`;
-    } else if (isCompleted) {
-      title = 'Đơn đặt sân đã hoàn tất';
-      message = 'Đơn đặt sân của bạn đã hoàn tất. Cảm ơn bạn đã sử dụng dịch vụ!';
-    }
-
-    if (!booking.is_walk_in) {
-      await notificationService.createNotification({
-        user_id: booking.user_id,
-        type: isCancelled ? 'BOOKING_CANCELLED' : 'BOOKING_COMPLETED',
-        title,
-        message,
-        targetId: booking._id,
-        targetUrl: '/my-bookings',
-        actorId: reviewerUser?._id || null,
-        actorName: 'Admin',
-        metadata: {
-          bookingId: booking._id,
-          status,
-          reason: cancel_reason,
-        },
-      });
-    }
-  } catch (notifErr) {
-    console.error('Lỗi tạo notification khi cập nhật booking:', notifErr);
-  }
-
-  return booking;
+  const err = new Error(
+    'Quản trị viên không có quyền tự ý xác nhận, hoàn tất hoặc hủy đơn đặt sân thay Chủ sân. Quản trị viên chỉ can thiệp hủy/hoàn cọc qua quy trình phân xử khiếu nại.'
+  );
+  err.statusCode = 403;
+  throw err;
 };
 
+//tự động cập nhật hủy đơn, đóng bài kèo và trả kho dụng cụ khi Admin duyệt hoàn cọc
+//hiện thông báo kết quả phân xử khiếu nại hoàn cọc tới Người chơi và Chủ sân
 const resolveBookingDispute = async (id, resolution, note = '', adminUser = null) => {
   if (!['refund', 'reject'].includes(resolution)) {
     const err = new Error("resolution phải là 'refund' (chấp nhận hoàn cọc) hoặc 'reject' (từ chối khiếu nại)");
@@ -772,6 +687,12 @@ const resolveBookingDispute = async (id, resolution, note = '', adminUser = null
   if (!booking) {
     const err = new Error('Không tìm thấy đơn đặt sân cần xử lý khiếu nại');
     err.statusCode = 404;
+    throw err;
+  }
+
+  if (booking.dispute_status !== 'reported') {
+    const err = new Error('Đơn đặt sân này không ở trạng thái đang khiếu nại hoặc đã được xử lý trước đó');
+    err.statusCode = 400;
     throw err;
   }
 
@@ -819,7 +740,7 @@ const resolveBookingDispute = async (id, resolution, note = '', adminUser = null
         ? `Ban quản trị PlayNEX đã chấp thuận khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${booking.venue_id?.name || 'Cơ sở'}" và xác nhận hoàn tiền cọc. Ghi chú: ${booking.dispute_resolved_note}`
         : `Khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()} đã được phản hồi: ${booking.dispute_resolved_note}`,
       targetId: booking._id,
-      targetUrl: '/my-bookings',
+      targetUrl: `/my-bookings?bookingId=${booking._id}`,
       actorId: adminUser?._id || null,
       actorName: 'Ban quản trị PlayNEX',
       metadata: {
@@ -838,11 +759,12 @@ const resolveBookingDispute = async (id, resolution, note = '', adminUser = null
           ? `Ban quản trị đã duyệt hoàn tiền cọc cho khách hàng đối với đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${booking.venue_id.name}". Kết luận: ${booking.dispute_resolved_note}`
           : `Ban quản trị đã từ chối yêu cầu khiếu nại hoàn cọc đối với đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${booking.venue_id.name}". Kết luận: ${booking.dispute_resolved_note}`,
         targetId: booking._id,
-        targetUrl: '/owner/dashboard',
+        targetUrl: `/owner/dashboard?venueId=${booking.venue_id?._id || booking.venue_id}&bookingId=${booking._id}`,
         actorId: adminUser?._id || null,
         actorName: 'Ban quản trị PlayNEX',
         metadata: {
           bookingId: booking._id,
+          venueId: booking.venue_id?._id || booking.venue_id,
           resolution,
           note: booking.dispute_resolved_note,
         },
@@ -915,6 +837,8 @@ const toggleUserStatus = async (id, explicitIsActive, adminUser = null) => {
   return user;
 };
 
+//tự động cập nhật đồng bộ trạng thái hồ sơ OwnerRequest và khởi tạo sân con khi duyệt cơ sở sân
+//hiện thông báo kết quả duyệt/khóa cơ sở sân tới Chủ sân
 const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
   const venue = await Venue.findById(id);
   if (!venue) return null;
@@ -936,7 +860,6 @@ const updateVenueStatus = async (id, status, reviewerUser, reason = '') => {
     metadata: { status, reason },
   });
 
-  // Đồng bộ trạng thái của OwnerRequest liên quan và đánh dấu đã đọc thông báo Admin
   try {
     const relatedRequest = await OwnerRequest.findOne({
       $or: [{ 'payload.venueId': venue._id }, { 'payload.venue_id': venue._id }],
@@ -1058,6 +981,7 @@ const getComments = async (search = '') => {
   }));
 };
 
+//hiện thông báo gỡ bình luận vi phạm tới tác giả
 const deleteCommentAdmin = async (commentId, reason = '', reviewerUser = null) => {
   const comment = await Comment.findById(commentId).populate('user_id', 'name email');
   if (!comment) {

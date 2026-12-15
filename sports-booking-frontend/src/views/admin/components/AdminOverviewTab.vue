@@ -23,7 +23,6 @@ const props = defineProps({
 
 const emit = defineEmits(['openDetail'])
 
-// Bộ lọc Miền: 'all' | 'north' | 'central' | 'south'
 const selectedRegion = ref('all')
 
 const regionOptions = [
@@ -52,7 +51,6 @@ function getVenueRegion(item) {
   return 'south'
 }
 
-// Bảng màu công nghệ cao cho từng môn
 const SPORT_COLORS = {
   'Bóng đá': '#c1ff2e',
   'Cầu lông': '#38bdf8',
@@ -105,7 +103,6 @@ const filteredDistribution = computed(() => {
     })
   })
 
-  // Nếu chưa có dữ liệu từ venuesSummary thì dùng dashboard.distribution fallback
   if (Object.keys(sportMap).length === 0 && props.dashboard.distribution?.length) {
     return {
       totalVenuesCount: filteredVenues.length || props.dashboard.stats?.totalVenues || 0,
@@ -179,7 +176,6 @@ const filteredBookingWeek = computed(() => {
 
 <template>
   <div class="overview-container">
-    <!-- 4 High Authority KPI Cards -->
     <div class="stats-grid">
       <div v-for="item in stats" :key="item.label" class="stat-card">
         <div class="stat-header">
@@ -194,14 +190,12 @@ const filteredBookingWeek = computed(() => {
       </div>
     </div>
 
-    <!-- Interactive Line Chart (Week/Month/Quarter/Year comparison) -->
     <AdminRevenueLineChart
       :revenue-records="dashboard.revenueRecords || []"
       :currency="currency"
       :theme="theme"
     />
 
-    <!-- Regional Filter Toolbar for Sports & Weekday Analytics -->
     <div class="region-filter-banner">
       <div class="region-filter-header">
         <div class="region-title-group">
@@ -227,9 +221,7 @@ const filteredBookingWeek = computed(() => {
       </div>
     </div>
 
-    <!-- Sport Distribution & Peak Times Grid -->
     <div class="analytics-double-grid">
-      <!-- Sport Distribution Panel (Liệt kê tất cả các môn riêng lẻ) -->
       <div class="panel">
         <div class="panel-header">
           <div>
@@ -269,7 +261,6 @@ const filteredBookingWeek = computed(() => {
         </div>
       </div>
 
-      <!-- Booking Frequency Weekday Panel -->
       <div class="panel">
         <div class="panel-header">
           <div>
@@ -302,9 +293,7 @@ const filteredBookingWeek = computed(() => {
       </div>
     </div>
 
-    <!-- Bottom Highlights Grid -->
     <div class="bottom-grid">
-      <!-- Recent Activities -->
       <div class="panel">
         <div class="panel-header">
           <div>
@@ -330,9 +319,7 @@ const filteredBookingWeek = computed(() => {
         </div>
       </div>
 
-      <!-- Right Column: Top Venues & New Users -->
       <div class="right-column">
-        <!-- Top Venues -->
         <div class="panel">
           <div class="panel-header">
             <div>
@@ -370,7 +357,6 @@ const filteredBookingWeek = computed(() => {
           </ul>
         </div>
 
-        <!-- New Users -->
         <div class="panel">
           <div class="panel-header">
             <div>

@@ -1,9 +1,7 @@
 const crypto = require('crypto');
 const vnpayConfig = require('../config/vnpayConfig');
 
-/**
- * Chuẩn hóa địa chỉ IPv4 cho tham số vnp_IpAddr (tránh lỗi VNPay từ chối ::1 hoặc ::ffff:127.0.0.1 trên localhost/proxy)
- */
+// Chuẩn hóa địa chỉ IPv4 cho tham số vnp_IpAddr
 function normalizeClientIp(rawIp = '') {
   const firstIp = String(rawIp || '')
     .split(',')[0]
@@ -20,9 +18,7 @@ function normalizeClientIp(rawIp = '') {
   return firstIp;
 }
 
-/**
- * Làm sạch chuỗi vnp_OrderInfo sang ASCII không dấu, loại bỏ ký tự đặc biệt dễ gây sai lệch mã hóa trên cổng ngân hàng
- */
+// Chuyển nội dung đơn hàng sang ASCII không dấu chuẩn VNPay
 function sanitizeOrderInfo(text = '') {
   const clean = String(text || '')
     .normalize('NFD')
@@ -35,9 +31,7 @@ function sanitizeOrderInfo(text = '') {
   return clean || 'Thanh toan giao dich PlayNEX';
 }
 
-/**
- * Helper sắp xếp các thuộc tính của object theo thứ tự bảng chữ cái key (chuẩn VNPay 2.1.0)
- */
+// Sắp xếp tham số theo bảng chữ cái chuẩn VNPay 2.1.0
 function sortObject(obj) {
   const sorted = {};
   const str = [];
@@ -53,18 +47,13 @@ function sortObject(obj) {
   return sorted;
 }
 
-/**
- * Nối các params thành chuỗi URL query string
- */
 function stringifyParams(params) {
   return Object.keys(params)
     .map((key) => `${key}=${params[key]}`)
     .join('&');
 }
 
-/**
- * Format Date thành định dạng yyyyMMddHHmmss (GMT+7)
- */
+// Định dạng thời gian yyyyMMddHHmmss theo múi giờ GMT+7
 function formatDateToVNPayString(date = new Date()) {
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -86,9 +75,7 @@ function formatDateToVNPayString(date = new Date()) {
   return `${partMap.year}${partMap.month}${partMap.day}${hour}${partMap.minute}${partMap.second}`;
 }
 
-/**
- * Tạo URL thanh toán VNPay thực tế (v2.1.0 HMAC-SHA512)
- */
+//công thức chữ ký số thanh toán VNPay v2.1.0 (HMAC-SHA512)
 function createPaymentUrl({
   bookingId,
   amount,
@@ -153,11 +140,8 @@ function createPaymentUrl({
   return { paymentUrl: vnpUrl, txnRef, createDate, expireDate };
 }
 
-/**
- * Xác thực dữ liệu trả về từ VNPay (Return URL hoặc IPN) bằng chữ ký số HMAC-SHA512
- */
+// Xác thực chữ ký số HMAC-SHA512 phản hồi từ VNPay
 function verifyReturnUrl(vnpParams = {}) {
-  // Chặn hoàn toàn cờ mô phỏng trên production hoặc khi tắt mock tường minh
   if (vnpParams && (vnpParams.isMock === 'true' || vnpParams.isMock === true)) {
     if (process.env.NODE_ENV === 'production' || process.env.ALLOW_VNPAY_MOCK === 'false') {
       return {
@@ -242,10 +226,7 @@ function verifyReturnUrl(vnpParams = {}) {
   };
 }
 
-/**
- * Truy vấn kết quả giao dịch trực tiếp từ máy chủ VNPay (Server-to-Server QueryDR v2.1.0)
- * Dùng để đối soát độc lập hoặc khôi phục trạng thái khi người dùng đóng trình duyệt trước khi Return URL kịp chạy.
- */
+// Truy vấn trạng thái giao dịch trực tiếp từ máy chủ VNPay (QueryDR)
 async function queryTransaction({ txnRef, transDate, orderInfo = 'Doi soat giao dich PlayNEX', ipAddr = '127.0.0.1' }) {
   const tmnCode = vnpayConfig.vnp_TmnCode;
   const secretKey = vnpayConfig.vnp_HashSecret;
@@ -264,7 +245,6 @@ async function queryTransaction({ txnRef, transDate, orderInfo = 'Doi soat giao 
   const cleanIp = normalizeClientIp(ipAddr);
   const cleanOrderInfo = sanitizeOrderInfo(orderInfo);
 
-  // Chuẩn ký chuỗi ống (pipe) của VNPay QueryDR v2.1.0
   const rawSignData = [
     vnp_RequestId,
     vnp_Version,

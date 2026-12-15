@@ -5,7 +5,6 @@ const slugifyVietnamese = (str) => {
   if (!str) return '';
   let slug = str.toString().toLowerCase().trim();
 
-  // Chuyển đổi các ký tự có dấu tiếng Việt
   slug = slug
     .replace(/[àáạảãâầấậẩẫăằắặẳẵ]/g, 'a')
     .replace(/[èéẹẻẽêềếệểễ]/g, 'e')
@@ -22,16 +21,12 @@ const slugifyVietnamese = (str) => {
     .replace(/[ỲÝỴỶỸ]/g, 'y')
     .replace(/Đ/g, 'd');
 
-  // Chuẩn hóa unicode loại bỏ dấu tổ hợp còn sót lại
   slug = slug.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-  // Xóa các ký tự đặc biệt không phải chữ và số
   slug = slug.replace(/[^a-z0-9\s-]/g, '');
 
-  // Thay khoảng trắng và dấu gạch nối liên tiếp thành 1 dấu gạch nối
   slug = slug.replace(/[\s-]+/g, '-');
 
-  // Cắt bỏ dấu gạch nối ở đầu và cuối
   slug = slug.replace(/^-+|-+$/g, '');
 
   return slug || 'san';

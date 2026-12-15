@@ -45,7 +45,6 @@ const sportsList = [
   { value: 'Bóng chuyền', label: 'Bóng chuyền', icon: 'fa-volleyball', desc: 'Thảm Chuyên Dụng VFV' },
 ]
 
-// Floating sports icon animation config (confined within hero banner)
 const fallingSports = [
   { icon: 'futbol', left: '4%', size: '1.6rem', duration: '9s', delay: '0s', drift: '30px', rot: '360deg', opacity: '0.45', color: 'text-[#BEEA4E]/50 drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]' },
   { icon: 'basketball', left: '12%', size: '2rem', duration: '13s', delay: '3.5s', drift: '-35px', rot: '-240deg', opacity: '0.5', color: 'text-[#BEEA4E]/50 drop-shadow-[0_0_8px_rgba(251,191,36,0.3)]' },
@@ -88,7 +87,6 @@ function provinceOptions() {
   return ['Tất cả', ...(regionToProvinces[form.region] || [])]
 }
 
-// Real computed metrics from backend data
 const totalVenues = computed(() => venues.value.length)
 const totalProvinces = computed(() => new Set(venues.value.map((v) => v.province).filter(Boolean)).size)
 const averageRating = computed(() => {
@@ -100,7 +98,6 @@ const averageRating = computed(() => {
 const featuredVenues = computed(() => venues.value.slice(0, 4))
 const heroVenue = computed(() => {
   if (!venues.value.length) return null
-  // Pick highest rated or first venue
   return [...venues.value].sort((a, b) => (b.rating || 0) - (a.rating || 0))[0]
 })
 
@@ -134,7 +131,6 @@ function getSportCount(sportLabel) {
 function venueImage(venue) {
   return venue?.images?.[0] || defaultVenueImage
 }
-
 
 const activeDropdown = ref(null)
 const provinceSearch = ref('')
@@ -285,7 +281,6 @@ onUnmounted(() => {
 
     <header class="relative border-b border-slate-900/40 bg-slate-950 text-white min-h-[580px] sm:min-h-[640px] flex items-center pt-10 pb-16 px-4 sm:px-6 lg:px-8 z-20">
       
-      <!-- Video Loop Background -->
       <div class="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none">
         <video
           autoplay
@@ -297,13 +292,11 @@ onUnmounted(() => {
           <source src="/videos/hero-banner.mp4" type="video/mp4" />
         </video>
 
-        <!-- Cinematic Layered Dark Overlays -->
         <div class="absolute inset-0 bg-slate-950/65 backdrop-blur-[0.5px]"></div>
         <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-slate-950/80"></div>
         <div class="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#BEEA4E]/15 blur-3xl"></div>
         <div class="absolute -right-32 bottom-0 h-96 w-96 rounded-full bg-cyan-400/10 blur-3xl"></div>
 
-        <!-- Floating Falling Sport Icons Layer (Confined Strictly to Banner Area) -->
         <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none" aria-hidden="true">
           <div
             v-for="(item, idx) in fallingSports"
@@ -327,7 +320,6 @@ onUnmounted(() => {
 
       <div class="relative z-10 mx-auto max-w-5xl w-full text-center">
         
-        <!-- Top Badge & Quick Actions -->
         <div class="flex flex-wrap items-center justify-center sm:justify-between gap-4 mb-6">
           <div class="inline-flex items-center gap-2 rounded-full border border-slate-900/15 bg-[#BEEA4E] px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-md">
             <span class="h-2 w-2 rounded-full bg-slate-950 animate-ping"></span>
@@ -353,7 +345,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Main Headline & Subtitle -->
         <div class="space-y-4 max-w-3xl mx-auto mt-2">
           <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase tracking-tight text-white leading-tight drop-shadow-md">
             Đặt sân dễ dàng<br />
@@ -367,18 +358,14 @@ onUnmounted(() => {
           </p>
         </div>
 
-        <!-- Apple iOS / visionOS Pure Crystal Translucent Optical Console -->
         <div class="mt-10 relative z-30 mx-auto w-full max-w-5xl group glass-search-capsule">
 
-          <!-- Main Pure Translucent Crystal Glass Body (100% See-Through to Live Video) -->
           <div class="relative rounded-[2.25rem] lg:rounded-full border border-white/35 bg-black/15 backdrop-blur-xl backdrop-saturate-150 p-2 lg:p-2.5 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8),inset_0_1.5px_2px_0_rgba(255,255,255,0.65),inset_0_-1px_2px_0_rgba(0,0,0,0.4)] text-left transition-all duration-300">
             
-            <!-- Specular Top Rim Reflection Line -->
             <div class="pointer-events-none absolute top-0 inset-x-12 h-[1px] bg-gradient-to-r from-transparent via-white/80 to-transparent"></div>
 
             <form class="flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-0" @submit.prevent="handleSearch">
               
-              <!-- 1. Search Keyword Lens Segment -->
               <div class="flex-1 min-w-0 rounded-2xl lg:rounded-full px-4 py-2.5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-white/[0.08] hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)] focus-within:bg-white/[0.14] focus-within:shadow-[inset_0_1px_2px_rgba(255,255,255,0.5)] group/seg">
                 <label for="search-keyword" class="block text-[10px] font-black uppercase tracking-[0.16em] text-slate-300 group-hover/seg:text-white transition cursor-pointer">
                   Tên sân / Địa chỉ
@@ -405,10 +392,8 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Hairline Optical Divider -->
               <div class="hidden lg:block h-8 w-[1.5px] bg-gradient-to-b from-white/5 via-white/30 to-white/5 shrink-0 mx-0.5"></div>
 
-              <!-- 2. Sport Select Custom Dropdown -->
               <div
                 class="lg:w-[22%] min-w-0 rounded-2xl lg:rounded-full px-4 py-2.5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-white/[0.08] hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)] focus-within:bg-white/[0.14] group/seg relative"
                 :class="{ 'z-50': activeDropdown === 'sport' }"
@@ -433,7 +418,6 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <!-- Custom Popover Menu (Solid White, Black Text) -->
                 <transition
                   enter-active-class="transition duration-200 ease-out"
                   enter-from-class="transform scale-95 opacity-0 -translate-y-2"
@@ -473,10 +457,8 @@ onUnmounted(() => {
                 </transition>
               </div>
 
-              <!-- Hairline Optical Divider -->
               <div class="hidden lg:block h-8 w-[1.5px] bg-gradient-to-b from-white/5 via-white/30 to-white/5 shrink-0 mx-0.5"></div>
 
-              <!-- 3. Region Select Custom Dropdown -->
               <div
                 class="lg:w-[18%] min-w-0 rounded-2xl lg:rounded-full px-4 py-2.5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-white/[0.08] hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)] focus-within:bg-white/[0.14] group/seg relative"
                 :class="{ 'z-50': activeDropdown === 'region' }"
@@ -501,7 +483,6 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <!-- Custom Popover Menu (Solid White, Black Text) -->
                 <transition
                   enter-active-class="transition duration-200 ease-out"
                   enter-from-class="transform scale-95 opacity-0 -translate-y-2"
@@ -538,10 +519,8 @@ onUnmounted(() => {
                 </transition>
               </div>
 
-              <!-- Hairline Optical Divider -->
               <div class="hidden lg:block h-8 w-[1.5px] bg-gradient-to-b from-white/5 via-white/30 to-white/5 shrink-0 mx-0.5"></div>
 
-              <!-- 4. Province Select Custom Dropdown -->
               <div
                 class="lg:w-[20%] min-w-0 rounded-2xl lg:rounded-full px-4 py-2.5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-white/[0.08] hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)] focus-within:bg-white/[0.14] group/seg relative"
                 :class="{ 'z-50': activeDropdown === 'province' }"
@@ -566,7 +545,6 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <!-- Custom Popover Menu (Solid White, Black Text) -->
                 <transition
                   enter-active-class="transition duration-200 ease-out"
                   enter-from-class="transform scale-95 opacity-0 -translate-y-2"
@@ -580,7 +558,6 @@ onUnmounted(() => {
                     class="absolute top-[calc(100%+14px)] right-0 lg:left-0 w-64 sm:w-72 rounded-2xl bg-white border border-slate-200/90 p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.35),0_0_0_1px_rgba(0,0,0,0.05)] z-[999] flex flex-col gap-2 text-slate-900"
                     @click.stop
                   >
-                    <!-- Quick Province Filter Input -->
                     <div class="relative flex items-center mb-1" @click.stop>
                       <font-awesome-icon
                         icon="fa-solid fa-magnifying-glass"
@@ -629,7 +606,6 @@ onUnmounted(() => {
                 </transition>
               </div>
 
-              <!-- 5. Rotating Conic Border CTA Button -->
               <div class="lg:pl-2 shrink-0">
                 <button
                   type="submit"
@@ -647,7 +623,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Trust Badges & Live Stats Row -->
         <div class="mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-xs font-bold text-slate-200">
           <span class="inline-flex items-center gap-2 rounded-full bg-slate-900/60 backdrop-blur-md border border-white/10 px-3.5 py-1.5 shadow-sm">
             <font-awesome-icon icon="fa-solid fa-check" class="text-[#BEEA4E] text-xs" />
@@ -728,7 +703,6 @@ onUnmounted(() => {
         </RouterLink>
       </div>
 
-      <!-- Categories Grid (Real Venue Count per Sport) -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         <div
           v-for="sport in sportsList.filter(s => s.value)"
@@ -736,7 +710,6 @@ onUnmounted(() => {
           class="group flex flex-col items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm hover:border-[#BEEA4E] hover:shadow-lg hover:-translate-y-1 transition duration-200 cursor-pointer"
           @click="selectSportQuick(sport.value)"
         >
-          <!-- Sport Icon -->
           <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F3FCE0] text-slate-950 group-hover:scale-110 group-hover:bg-[#BEEA4E] transition duration-200 shadow-sm">
             <font-awesome-icon :icon="['fas', sport.icon.replace('fa-', '')]" class="text-xl" />
           </div>
@@ -780,13 +753,11 @@ onUnmounted(() => {
           </RouterLink>
         </div>
 
-        <!-- Venue Loading -->
         <div v-if="loadingVenues" class="py-12 text-center">
           <div class="inline-block h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-[#76933d]"></div>
           <p class="mt-2 text-xs font-bold uppercase text-slate-500">Đang tải danh sách sân...</p>
         </div>
 
-        <!-- Venue Cards Grid with 3D Glass Tilt -->
         <div v-else-if="featuredVenues.length" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <GlassTiltVenueCard
             v-for="v in featuredVenues"
@@ -802,11 +773,9 @@ onUnmounted(() => {
       </div>
     </section>
 
-
     <section class="py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       <div class="relative overflow-hidden rounded-3xl border-2 border-slate-900/10 bg-gradient-to-br from-white via-[#F3FCE0]/40 to-white p-8 sm:p-12 shadow-xl shadow-slate-200/80">
         
-        <!-- Glow Orbs -->
         <div class="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#BEEA4E]/30 blur-3xl"></div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
@@ -961,10 +930,6 @@ onUnmounted(() => {
   color: #94a3b8 !important;
   font-weight: 500 !important;
 }
-
-/* =========================================================
-   ROTATING CONIC GRADIENT BORDER BUTTON
-   ========================================================= */
 .rotating-border-btn {
   position: relative;
   overflow: hidden;
@@ -1031,10 +996,6 @@ onUnmounted(() => {
   padding: 0.875rem 1.75rem;
   box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.9);
 }
-
-/* =========================================================
-   CUSTOM WHITE DROPDOWN SCROLLBAR
-   ========================================================= */
 .custom-dropdown-scrollbar::-webkit-scrollbar {
   width: 4px;
 }

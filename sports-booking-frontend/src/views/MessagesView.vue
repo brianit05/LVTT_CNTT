@@ -13,9 +13,6 @@ const chatStore = useChatStore()
 const toastStore = useToastStore()
 const { connect: connectSocket, joinChatRoom } = useSocket()
 
-// =========================================================
-// STATE
-// =========================================================
 const friends = ref([])
 const requests = ref([])
 const active = ref(null)
@@ -40,9 +37,6 @@ function openUserProfile(userId) {
 let refreshTimer = null
 let clockTimer = null
 
-// =========================================================
-// COMPUTED & HELPERS
-// =========================================================
 const isMine = (message) => String(message.sender_id) === String(auth.user?._id)
 
 const formatTime = (value) => {
@@ -70,15 +64,11 @@ const totalUnread = computed(() => {
   return friends.value.reduce((sum, f) => sum + (f.unread_count || 0), 0)
 })
 
-// =========================================================
-// ACTIONS
-// =========================================================
 async function loadFriends() {
   try {
     const { data } = await api.get('/social/friends')
     friends.value = data.data.friends || []
     requests.value = data.data.requests || []
-    // Đồng bộ vào chatStore
     chatStore.friends = friends.value
     chatStore.requests = requests.value
   } catch (e) {
@@ -198,7 +188,6 @@ onMounted(async () => {
     sock.on('receive_message', handleIncomingRealtimeMessage)
   }
 
-  // Đồng bộ dự phòng nhẹ mỗi 30s (tin nhắn chính đã truyền tức thì qua Socket.IO)
   refreshTimer = setInterval(async () => {
     await loadFriends()
   }, 30000)
@@ -221,14 +210,10 @@ onBeforeUnmount(() => {
 <template>
   <main class="h-[calc(100dvh-64px)] sm:h-[calc(100dvh-96px)] min-h-0 bg-slate-50 text-slate-900 flex overflow-hidden">
     
-    <!-- =======================================================
-         LEFT SIDEBAR: CONTACTS & FRIEND REQUESTS (LIGHT + NEON THEME)
-         ======================================================= -->
     <aside
       class="w-full md:w-80 lg:w-96 flex-shrink-0 flex flex-col border-r border-slate-200 bg-white overflow-hidden transition-all duration-300 shadow-sm"
       :class="{ 'hidden md:flex': active !== null }"
     >
-      <!-- Sidebar Header -->
       <div class="p-4 sm:p-5 border-b border-slate-100 bg-gradient-to-b from-[#F3FCE0] to-white">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
@@ -241,7 +226,6 @@ onBeforeUnmount(() => {
           Hộp thư trò chuyện
         </h1>
 
-        <!-- Contact Search Box -->
         <div class="mt-3 relative">
           <input
             v-model="searchFriendQuery"
@@ -255,7 +239,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Friend Requests Section (if any) -->
       <div v-if="requests.length" class="p-3 border-b border-slate-100 bg-[#F3FCE0]/70">
         <div class="flex items-center justify-between px-2 mb-2">
           <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">Lời mời kết bạn ({{ requests.length }})</span>
@@ -267,7 +250,6 @@ onBeforeUnmount(() => {
             :key="row._id"
             class="flex items-center justify-between gap-2 rounded-xl border border-slate-900/10 bg-white p-2.5 shadow-sm hover:border-[#BEEA4E] transition"
           >
-            <!-- Bấm vào Avatar hoặc Tên để xem hồ sơ cá nhân của người gửi -->
             <div
               class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer group"
               title="Bấm để xem thông tin cá nhân của người gửi"
@@ -308,7 +290,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Contacts List -->
       <div class="flex-1 overflow-y-auto p-2 space-y-1 divide-y divide-slate-100">
         <div class="px-2 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
           <span>Danh sách bạn bè ({{ filteredFriends.length }})</span>
@@ -325,7 +306,6 @@ onBeforeUnmount(() => {
           Không tìm thấy bạn bè phù hợp.
         </p>
 
-        <!-- Danh sách từng bạn bè trong danh bạ -->
         <button
           v-for="friend in filteredFriends"
           :key="friend.friendship_id"
@@ -340,13 +320,11 @@ onBeforeUnmount(() => {
           ]"
           @click="select(friend)"
         >
-          <!-- Avatar -->
           <div class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-900/10 bg-[#BEEA4E] text-xs font-extrabold uppercase text-slate-950 overflow-hidden shadow-sm">
             <img v-if="friend.user?.avatar" :src="friend.user.avatar" alt="Avatar" class="h-full w-full object-cover" />
             <template v-else>{{ friend.user?.name?.charAt(0)?.toUpperCase() || 'P' }}</template>
           </div>
 
-          <!-- Name & Subtext & Unread Indicator Pill -->
           <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-1">
               <strong 
@@ -362,7 +340,6 @@ onBeforeUnmount(() => {
                 {{ friend.user?.name || 'Bạn bè PlayNEX' }}
               </strong>
 
-              <!-- Nút đỏ nhấp nháy bên phải hiển thị số lượng tin nhắn được gửi từ người này -->
               <span 
                 v-if="friend.unread_count" 
                 class="contact-side-badge"
@@ -383,17 +360,11 @@ onBeforeUnmount(() => {
       </div>
     </aside>
 
-    <!-- =======================================================
-         RIGHT AREA: ACTIVE CONVERSATION OR EMPTY HERO (LIGHT + NEON)
-         ======================================================= -->
     <section class="flex-1 flex flex-col min-w-0 bg-slate-100/60 relative">
       
-      <!-- When a chat is active -->
       <template v-if="active">
-        <!-- Conversation Header -->
         <header class="h-16 px-4 sm:px-6 border-b border-slate-200 bg-white flex items-center justify-between shadow-sm shrink-0">
           <div class="flex items-center gap-3 min-w-0">
-            <!-- Mobile Back Button -->
             <button
               type="button"
               class="md:hidden flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
@@ -405,7 +376,6 @@ onBeforeUnmount(() => {
               </svg>
             </button>
 
-            <!-- User Avatar & Status (Bấm để xem hồ sơ) -->
             <div
               class="flex items-center gap-3 min-w-0 cursor-pointer group"
               title="Bấm để xem thông tin cá nhân"
@@ -429,7 +399,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Header Right Utilities -->
           <div class="flex items-center gap-2">
             <RouterLink
               to="/community"
@@ -440,17 +409,14 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <!-- Message List Stream -->
         <div ref="listEl" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           <template v-for="(message, index) in messages" :key="message._id">
-            <!-- Day Divider Badge -->
             <div v-if="isNewDay(message, index)" class="flex items-center justify-center my-4">
               <span class="rounded-full border border-slate-200 bg-white px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 shadow-sm">
                 {{ formatDay(message.createdAt) }}
               </span>
             </div>
 
-            <!-- Single Message Row -->
             <div
               class="flex flex-col"
               :class="isMine(message) ? 'items-end' : 'items-start'"
@@ -463,7 +429,6 @@ onBeforeUnmount(() => {
                     : 'bg-white border border-slate-200/90 text-slate-900 font-medium rounded-tl-sm'
                 ]"
               >
-                <!-- Attached image -->
                 <div v-if="message.image_url" class="mb-2 overflow-hidden rounded-xl">
                   <a :href="message.image_url" target="_blank" rel="noopener noreferrer" class="block">
                     <img
@@ -474,13 +439,11 @@ onBeforeUnmount(() => {
                   </a>
                 </div>
 
-                <!-- Text Content -->
                 <p v-if="message.content" class="whitespace-pre-line break-words font-body">
                   {{ message.content }}
                 </p>
               </div>
 
-              <!-- Timestamp -->
               <span
                 class="text-[10px] text-slate-400 mt-1 px-1 font-medium"
                 :class="isMine(message) ? 'text-right' : 'text-left'"
@@ -490,7 +453,6 @@ onBeforeUnmount(() => {
             </div>
           </template>
 
-          <!-- Empty message state -->
           <div v-if="!messages.length" class="flex flex-col items-center justify-center py-20 text-center space-y-3">
             <div class="flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-900/10 bg-[#BEEA4E] text-2xl text-slate-950 shadow-sm">
               💬
@@ -502,24 +464,20 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- Image Upload Preview Banner (during upload) -->
         <div v-if="imagePreview" class="px-6 py-2 bg-[#F3FCE0] border-t border-[#BEEA4E] flex items-center gap-3">
           <img :src="imagePreview" alt="Preview" class="h-12 w-12 rounded-lg object-cover border border-slate-900/20 shadow-sm" />
           <span class="text-xs font-extrabold text-slate-950 animate-pulse">Đang tải ảnh lên...</span>
         </div>
 
-        <!-- Error notification banner -->
         <div v-if="error" class="px-6 py-2 bg-rose-50 border-t border-rose-200 text-xs text-rose-700 flex items-center justify-between">
           <span>{{ error }}</span>
           <button class="text-xs text-slate-400 hover:text-slate-700" @click="error = ''">✕</button>
         </div>
 
-        <!-- Chat Composer Bar -->
         <form
           class="p-3 sm:p-4 bg-white border-t border-slate-200 flex items-center gap-2 sm:gap-3 shadow-sm"
           @submit.prevent="send()"
         >
-          <!-- Hidden File Input for Image Upload -->
           <input
             ref="fileEl"
             type="file"
@@ -528,7 +486,6 @@ onBeforeUnmount(() => {
             @change="uploadImage"
           />
 
-          <!-- Image Attachment Button -->
           <button
             type="button"
             class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 text-slate-600 hover:border-[#96c421] hover:text-slate-950 hover:bg-white transition cursor-pointer disabled:opacity-50"
@@ -543,7 +500,6 @@ onBeforeUnmount(() => {
             </svg>
           </button>
 
-          <!-- Text Input -->
           <input
             v-model="draft"
             :disabled="uploading"
@@ -552,7 +508,6 @@ onBeforeUnmount(() => {
             @keydown.enter.exact.prevent="send()"
           />
 
-          <!-- Send Button -->
           <button
             type="submit"
             class="flex h-11 items-center gap-2 rounded-xl bg-[#BEEA4E] hover:bg-[#b0df3c] px-4 sm:px-5 font-display text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-950 shadow-md border border-slate-900/10 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
@@ -566,9 +521,7 @@ onBeforeUnmount(() => {
         </form>
       </template>
 
-      <!-- Empty State (No conversation selected) -->
       <div v-else class="flex-1 flex flex-col items-center justify-center p-6 text-center">
-        <!-- Glow ambient -->
         <div class="pointer-events-none absolute h-72 w-72 rounded-full bg-[#BEEA4E]/25 blur-3xl"></div>
 
         <div class="relative z-10 max-w-md space-y-4">
@@ -601,7 +554,6 @@ onBeforeUnmount(() => {
 
     </section>
 
-    <!-- User Profile Modal Popup -->
     <UserProfileModal
       v-model="showProfileModal"
       :user-id="selectedUserId"
@@ -611,7 +563,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Nút đỏ nhấp nháy bên cạnh tên bạn bè có số tin nhắn được gửi */
 .contact-side-badge {
   display: inline-flex;
   align-items: center;
@@ -634,8 +585,6 @@ onBeforeUnmount(() => {
   background-color: #ffffff;
   animation: sideDotBlink 0.8s ease-in-out infinite alternate;
 }
-
-/* KEYFRAMES */
 @keyframes sideBadgePulse {
   0%, 100% {
     transform: scale(1);

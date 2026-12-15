@@ -16,7 +16,6 @@ const props = defineProps({
   },
 })
 
-// Chế độ phân tích: 'month' (theo ngày trong tháng), 'year' (theo tháng trong năm), 'week' (theo ngày trong tuần), 'quarter' (theo tháng trong quý)
 const timeframe = ref('month')
 const isCompareMode = ref(false)
 const hoveredIndex = ref(null)
@@ -33,7 +32,7 @@ const COLOR_PALETTE = [
 
 const now = new Date()
 const currentYear = now.getFullYear()
-const currentMonth = now.getMonth() + 1 // 1-12
+const currentMonth = now.getMonth() + 1
 
 // Danh sách các lựa chọn có sẵn cho từng loại timeframe
 const availablePeriods = computed(() => {
@@ -49,7 +48,6 @@ const availablePeriods = computed(() => {
 
   if (timeframe.value === 'month') {
     const list = []
-    // 12 tháng gần nhất
     for (let i = 0; i < 18; i++) {
       const d = new Date(currentYear, currentMonth - 1 - i, 1)
       const y = d.getFullYear()
@@ -84,7 +82,6 @@ const availablePeriods = computed(() => {
     return list
   }
 
-  // year
   return [
     { id: `y_${currentYear}`, label: `Năm ${currentYear}`, year: currentYear },
     { id: `y_${currentYear - 1}`, label: `Năm ${currentYear - 1}`, year: currentYear - 1 },
@@ -93,28 +90,23 @@ const availablePeriods = computed(() => {
   ]
 })
 
-// Danh sách các kỳ được chọn
 const selectedPeriodIds = ref([])
 
 function resetSelectedPeriods() {
   const avail = availablePeriods.value
   if (!avail.length) return
   if (!isCompareMode.value) {
-    // Chỉ chọn 1 kỳ đầu tiên
     selectedPeriodIds.value = [avail[0].id]
   } else {
-    // Mặc định chọn 2 kỳ đầu tiên để so sánh
     selectedPeriodIds.value = avail.slice(0, 2).map((p) => p.id)
   }
 }
 
-// Watch khi đổi timeframe
 watch(timeframe, () => {
   resetSelectedPeriods()
   hoveredIndex.value = null
 }, { immediate: true })
 
-// Watch khi bật/tắt compare mode
 watch(isCompareMode, (newVal) => {
   const avail = availablePeriods.value
   if (!newVal) {
@@ -143,28 +135,23 @@ function updatePeriod(index, newId) {
   selectedPeriodIds.value[index] = newId
 }
 
-// Xử lý dữ liệu từng kỳ
 const getDayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 const chartDataset = computed(() => {
   const records = props.revenueRecords || []
   const tf = timeframe.value
 
-  // Trục X
   let xLabels = []
   if (tf === 'week') {
     xLabels = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật']
   } else if (tf === 'month') {
-    // 31 ngày
     xLabels = Array.from({ length: 31 }, (_, i) => `N${i + 1}`)
   } else if (tf === 'quarter') {
     xLabels = ['Tháng thứ 1', 'Tháng thứ 2', 'Tháng thứ 3']
   } else {
-    // year: 12 tháng
     xLabels = Array.from({ length: 12 }, (_, i) => `T${i + 1}`)
   }
 
-  // Dữ liệu cho từng kỳ được chọn
   const series = selectedPeriodIds.value.map((pid, idx) => {
     const periodObj = availablePeriods.value.find((p) => p.id === pid) || { id: pid, label: 'Kỳ' }
     const color = COLOR_PALETTE[idx % COLOR_PALETTE.length]
@@ -195,7 +182,6 @@ const chartDataset = computed(() => {
       const m = periodObj.month || currentMonth
       for (let day = 1; day <= 31; day++) {
         const d = new Date(y, m - 1, day)
-        // Kiểm tra xem ngày có hợp lệ trong tháng không
         if (d.getMonth() + 1 !== m) {
           dataPoints.push({ label: `N${day}`, subLabel: '', value: 0, disabled: true })
           continue
@@ -230,7 +216,6 @@ const chartDataset = computed(() => {
         })
       })
     } else {
-      // year
       const y = periodObj.year || currentYear
       for (let m = 0; m < 12; m++) {
         const val = records
@@ -268,7 +253,6 @@ const chartDataset = computed(() => {
   }
 })
 
-// Tính toán SVG Coordinates
 const svgWidth = 860
 const svgHeight = 270
 const padding = { top: 30, right: 30, bottom: 40, left: 30 }
@@ -323,7 +307,6 @@ function generateSmoothPath(points) {
 
 <template>
   <div class="line-chart-card panel">
-    <!-- Panel Header: Timeframe Switcher & Compare Mode Toggle -->
     <div class="panel-header">
       <div>
         <span class="panel-kicker">PHÂN TÍCH DOANH THU HOA HỒNG (5%)</span>
@@ -332,9 +315,7 @@ function generateSmoothPath(points) {
         </h2>
       </div>
 
-      <!-- Controls: Timeframe selector & Compare toggle -->
       <div class="chart-controls-wrap">
-        <!-- Timeframe Scope (Week / Month / Quarter / Year) -->
         <div class="timeframe-pills">
           <button
             type="button"
@@ -370,7 +351,6 @@ function generateSmoothPath(points) {
           </button>
         </div>
 
-        <!-- Compare Toggle Switch -->
         <button
           type="button"
           class="compare-toggle-btn"
@@ -383,7 +363,6 @@ function generateSmoothPath(points) {
       </div>
     </div>
 
-    <!-- Period Selection Toolbar -->
     <div class="period-selection-bar">
       <div class="period-chips-list">
         <div
@@ -394,7 +373,6 @@ function generateSmoothPath(points) {
         >
           <span class="chip-dot" :style="{ background: s.color }"></span>
           
-          <!-- Dropdown to freely select any period -->
           <select
             class="period-select"
             :value="selectedPeriodIds[idx]"
@@ -413,7 +391,6 @@ function generateSmoothPath(points) {
             {{ currency.format(s.totalRevenue) }}
           </strong>
 
-          <!-- Remove Period Button (only when in compare mode with > 1 periods) -->
           <button
             v-if="isCompareMode && selectedPeriodIds.length > 1"
             type="button"
@@ -425,7 +402,6 @@ function generateSmoothPath(points) {
           </button>
         </div>
 
-        <!-- Add Period Button (When in compare mode) -->
         <button
           v-if="isCompareMode && selectedPeriodIds.length < 5"
           type="button"
@@ -438,7 +414,6 @@ function generateSmoothPath(points) {
       </div>
     </div>
 
-    <!-- SVG Interactive Line Chart -->
     <div class="svg-chart-wrapper">
       <svg
         :viewBox="`0 0 ${svgWidth} ${svgHeight}`"
@@ -459,7 +434,6 @@ function generateSmoothPath(points) {
           </linearGradient>
         </defs>
 
-        <!-- Horizontal Guide Grid Lines -->
         <g class="grid-lines">
           <line
             v-for="i in 4"
@@ -472,14 +446,12 @@ function generateSmoothPath(points) {
           />
         </g>
 
-        <!-- Single Period Area Glow (Only render area fill when viewing 1 period) -->
         <path
           v-if="!isCompareMode && seriesWithPoints[0]"
           :d="seriesWithPoints[0].areaPath"
           fill="url(#glow-0)"
         />
 
-        <!-- Multi-period or Single Lines -->
         <path
           v-for="(s, idx) in seriesWithPoints"
           :key="`line-${idx}`"
@@ -492,7 +464,6 @@ function generateSmoothPath(points) {
           }"
         />
 
-        <!-- Hover Guideline -->
         <line
           v-if="hoveredIndex !== null && seriesWithPoints[0]?.points[hoveredIndex]"
           :x1="seriesWithPoints[0].points[hoveredIndex].x"
@@ -502,7 +473,6 @@ function generateSmoothPath(points) {
           class="hover-crosshair"
         />
 
-        <!-- Data Dots for All Series -->
         <g v-for="(s, sIdx) in seriesWithPoints" :key="`dots-${sIdx}`">
           <circle
             v-for="(p, pIdx) in s.points"
@@ -517,7 +487,6 @@ function generateSmoothPath(points) {
           />
         </g>
 
-        <!-- Transparent Hover Triggers -->
         <rect
           v-for="(_, idx) in chartDataset.xLabels"
           :key="`trigger-${idx}`"
@@ -530,7 +499,6 @@ function generateSmoothPath(points) {
           @mouseleave="hoveredIndex = null"
         />
 
-        <!-- X-Axis Labels -->
         <g class="x-labels">
           <text
             v-for="(lbl, idx) in chartDataset.xLabels"
@@ -547,7 +515,6 @@ function generateSmoothPath(points) {
         </g>
       </svg>
 
-      <!-- Multi-Series Tooltip -->
       <div
         v-if="hoveredIndex !== null && seriesWithPoints[0]?.points[hoveredIndex]"
         class="chart-tooltip"

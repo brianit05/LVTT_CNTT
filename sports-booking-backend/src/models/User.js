@@ -20,7 +20,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Vui lòng nhập mật khẩu'],
       minlength: [8, 'Mật khẩu phải có ít nhất 8 ký tự'],
-      select: false, // mặc định không trả về password khi query
+      select: false,
     },
     phone: {
       type: String,
@@ -41,7 +41,7 @@ const userSchema = new mongoose.Schema(
     },
     isActive: {
       type: Boolean,
-      default: true, // Admin có thể khóa (isActive=false) khi xử lý tranh chấp
+      default: true,
     },
   },
   { timestamps: true }

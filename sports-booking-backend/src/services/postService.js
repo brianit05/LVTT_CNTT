@@ -32,6 +32,7 @@ const containsFlaggedContent = (title = '', content = '') => {
   return FLAGGED_KEYWORDS.some((kw) => combined.includes(kw));
 };
 
+//tự động cập nhật duyệt bài sạch hoặc đưa vào chờ duyệt theo bộ lọc từ khóa khi đăng bài
 const createPost = async (userId, data) => {
   const postData = { ...data };
   if (!postData.venue_id || postData.venue_id === '' || postData.venue_id === 'null' || postData.venue_id === 'undefined') {
@@ -41,7 +42,6 @@ const createPost = async (userId, data) => {
     delete postData.booking_id;
   }
 
-  // Nếu tạo bài đăng tìm đồng đội từ 1 đơn đặt sân có sẵn -> xác thực và tự động đồng bộ thông tin sân & dụng cụ
   if (postData.booking_id) {
     const Booking = require('../models/Booking');
     let primaryBooking = await Booking.findById(postData.booking_id)
@@ -118,6 +118,7 @@ const createPost = async (userId, data) => {
   return post;
 };
 
+//tự động cập nhật ẩn bài viết (approved -> pending) khi số báo cáo vi phạm >= 3
 const reportPost = async (postId, userId, reason = '') => {
   const post = await Post.findById(postId);
   if (!post) {
@@ -144,7 +145,6 @@ const reportPost = async (postId, userId, reason = '') => {
   });
   post.reportCount = post.reports.length;
 
-  // Nếu bị >= 3 người chơi báo cáo độc lập -> Tự động tạm ẩn về 'pending' chờ Admin kiểm tra
   if (post.reportCount >= 3 && post.publishStatus === 'approved') {
     post.publishStatus = 'pending';
   }
@@ -180,11 +180,7 @@ const enrichPostsWithParticipation = async (posts, currentUserId = null) => {
   });
 };
 
-/**
- * Lấy danh sách bài đăng cho Bảng tin cộng đồng, mới nhất lên đầu.
- * Hỗ trợ filter theo sport_type, status, level, province, và tìm kiếm keyword đa trường.
- * Chỉ hiển thị các bài đăng đã được admin duyệt (publishStatus = 'approved')
- */
+// Lấy danh sách bài đăng ghép kèo kèm bộ lọc tìm kiếm
 const listPosts = async ({
   sport_type,
   status,
@@ -346,6 +342,7 @@ const reviewJoinRequest = async (postId, requestId, userId, status) => {
   return request;
 };
 
+//tự động cập nhật lại trạng thái duyệt bài nếu nội dung bài viết thay đổi
 const updatePost = async (post, userId, updates) => {
   const ownerId = String(post.user_id?._id || post.user_id);
   if (ownerId !== String(userId)) {
@@ -389,7 +386,6 @@ const updatePost = async (post, userId, updates) => {
     throw error;
   }
 
-  // Bảo mật kiểm duyệt: Nếu sửa tiêu đề hoặc nội dung, kiểm tra lại từ khóa nhạy cảm và cấu hình duyệt tự động
   if (contentChanged) {
     const settings = await systemSettingService.getPlatformSettings();
     const isFlagged = containsFlaggedContent(post.title, post.content);

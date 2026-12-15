@@ -32,6 +32,7 @@ const loadBookingGroupContext = async (booking) => {
 /**
  * Ghi nhận thanh toán phiếu thuê dụng cụ độc lập thành công (idempotent)
  */
+//hiện thông báo thanh toán thuê dụng cụ VNPay thành công tới Người chơi và Chủ sân
 const applyEquipmentRentalConfirmation = async (rental, verifyResult) => {
   const { amount, transactionNo } = verifyResult;
   const expectedAmount = Math.round(Number(rental.rental_fee_total || 0));
@@ -92,9 +93,8 @@ const applyEquipmentRentalConfirmation = async (rental, verifyResult) => {
   return { alreadyPaid: false, expectedAmount };
 };
 
-/**
- * Ghi nhận thanh toán cọc đặt sân thành công một cách bất biến (idempotent) và phát thông báo chuẩn Schema
- */
+//tự động cập nhật xác nhận đơn đặt sân khi VNPay thanh toán thành công (pending -> confirmed)
+//hiện thông báo xác nhận cọc VNPay thành công (hoặc hoàn tiền nếu trùng lịch muộn)
 const applyDepositConfirmation = async (booking, verifyResult) => {
   const { amount, transactionNo, bankCode, payDate, orderInfo } = verifyResult;
   const { groupBookings, expectedDeposit } = await loadBookingGroupContext(booking);
@@ -493,7 +493,6 @@ const handleVNPayReturn = async (req, res, next) => {
 
     const { bookingId, isSuccess } = verifyResult;
 
-    // 1. Luồng quyết toán hoa hồng sàn cho Chủ sân (COMM-<ownerId> hoặc COMM-<ownerId>-<venueId>)
     if (String(bookingId || '').startsWith('COMM-')) {
       const [ownerId, targetVenueId] = String(bookingId).slice(5).split('-');
       if (isSuccess) {
@@ -522,7 +521,6 @@ const handleVNPayReturn = async (req, res, next) => {
       });
     }
 
-    // 2. Luồng thanh toán phiếu thuê dụng cụ độc lập (RENT-<rentalId>)
     if (String(bookingId || '').startsWith('RENT-')) {
       const rentalId = String(bookingId).slice(5);
       const rental = await EquipmentRental.findById(rentalId).populate('venue_id').populate('user_id');
@@ -556,7 +554,6 @@ const handleVNPayReturn = async (req, res, next) => {
       });
     }
 
-    // 3. Luồng đặt cọc sân (Booking / Group Booking)
     const booking = await Booking.findById(bookingId).populate('court_id').populate('venue_id').populate('user_id');
     if (!booking) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
@@ -702,7 +699,6 @@ const queryVNPayTransaction = async (req, res, next) => {
       ipAddr,
     });
 
-    // Nếu máy chủ VNPay xác nhận giao dịch đã thành công (00), tự động đồng bộ vào CSDL nếu đơn chưa cập nhật
     let syncedOrder = false;
     if (drResult.isSuccess && drResult.bookingId) {
       if (drResult.bookingId.startsWith('COMM-')) {

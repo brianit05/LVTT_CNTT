@@ -11,11 +11,7 @@ const generateToken = require('../utils/generateToken');
 const { sendPasswordResetOtpEmail } = require('../utils/emailService');
 const { evaluatePlayerMembership, evaluateOwnerMembership } = require('./reputationService');
 
-/**
- * Đăng ký người dùng mới.
- * Bảo mật RBAC: Mọi tài khoản đăng ký mới qua API public đều mặc định là 'player'.
- * Muốn nâng cấp lên 'owner' phải gửi hồ sơ qua OwnerRequest để Admin phê duyệt.
- */
+// Đăng ký tài khoản mới (mặc định role player)
 const registerUser = async ({ name, email, password, phone }) => {
   const existing = await User.findOne({ email });
   if (existing) {
@@ -41,11 +37,8 @@ const registerUser = async ({ name, email, password, phone }) => {
   };
 };
 
-/**
- * Đăng nhập: kiểm tra email + password, trả về token nếu hợp lệ.
- */
+// Đăng nhập, kiểm tra mật khẩu và cấp JWT token
 const loginUser = async ({ email, password }) => {
-  // Cần .select('+password') vì schema đã set select:false cho field password
   const user = await User.findOne({ email }).select('+password');
 
   if (!user) {
@@ -224,7 +217,6 @@ const updateUserProfile = async (userId, profileData) => {
   if (Array.isArray(profileData.interests)) {
     profile.interests = profileData.interests.map((s) => String(s).trim()).filter(Boolean);
   }
-  // Bảo mật: Tuyệt đối KHÔNG cho phép cập nhật role hoặc permissions qua API cập nhật hồ sơ cá nhân
 
   await user.save();
   await profile.save();
@@ -249,7 +241,6 @@ const getPublicStats = async () => {
     satisfactionRate = `${((positive / ratings.length) * 100).toFixed(1)}%`;
   }
 
-  // Get a sample active venue for live booking showcase card
   const sampleVenue = await Venue.findOne({ status: 'approved' }).select('name address detailed_address sports');
 
   return {
@@ -267,9 +258,7 @@ const getPublicStats = async () => {
   };
 };
 
-/**
- * Gửi mã OTP xác nhận quên mật khẩu qua email
- */
+// Tạo và gửi mã OTP khôi phục mật khẩu qua email
 const requestPasswordResetOtp = async ({ email }) => {
   const cleanEmail = (email || '').toLowerCase().trim();
   const user = await User.findOne({ email: cleanEmail });
@@ -286,7 +275,6 @@ const requestPasswordResetOtp = async ({ email }) => {
     throw error;
   }
 
-  // Chống spam: Kiểm tra xem có OTP gửi trong vòng 60 giây trước không
   const recentReset = await PasswordReset.findOne({
     email: cleanEmail,
     createdAt: { $gte: new Date(Date.now() - 60 * 1000) },
@@ -299,12 +287,10 @@ const requestPasswordResetOtp = async ({ email }) => {
     throw error;
   }
 
-  // Xóa các OTP cũ của email này
   await PasswordReset.deleteMany({ email: cleanEmail });
 
-  // Tạo mã OTP 6 số ngẫu nhiên an toàn mật mã học (CSPRNG)
   const otp = crypto.randomInt(100000, 1000000).toString();
-  const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // Có hiệu lực 5 phút
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
   await PasswordReset.create({
     email: cleanEmail,
@@ -312,7 +298,6 @@ const requestPasswordResetOtp = async ({ email }) => {
     expiresAt,
   });
 
-  // Gửi email
   await sendPasswordResetOtpEmail(cleanEmail, otp, user.name);
 
   return {
@@ -321,9 +306,7 @@ const requestPasswordResetOtp = async ({ email }) => {
   };
 };
 
-/**
- * Xác thực mã OTP và cấp resetToken tạm thời
- */
+// Xác thực OTP và cấp resetToken tạm thời
 const verifyPasswordResetOtp = async ({ email, otp }) => {
   const cleanEmail = (email || '').toLowerCase().trim();
   const cleanOtp = (otp || '').toString().trim();
@@ -355,11 +338,10 @@ const verifyPasswordResetOtp = async ({ email, otp }) => {
     throw error;
   }
 
-  // Tạo token ngẫu nhiên an toàn cho bước đặt lại mật khẩu
   const resetToken = crypto.randomBytes(32).toString('hex');
   resetRecord.resetToken = resetToken;
   resetRecord.verified = true;
-  resetRecord.expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 phút để nhập mật khẩu mới
+  resetRecord.expiresAt = new Date(Date.now() + 10 * 60 * 1000);
   await resetRecord.save();
 
   return {
@@ -368,9 +350,7 @@ const verifyPasswordResetOtp = async ({ email, otp }) => {
   };
 };
 
-/**
- * Đặt lại mật khẩu mới với resetToken
- */
+// Đặt lại mật khẩu mới bằng resetToken
 const resetPasswordWithToken = async ({ email, resetToken, newPassword }) => {
   const cleanEmail = (email || '').toLowerCase().trim();
 
@@ -394,11 +374,9 @@ const resetPasswordWithToken = async ({ email, resetToken, newPassword }) => {
     throw error;
   }
 
-  // Cập nhật mật khẩu mới (Mongoose pre-save hook sẽ tự hash bcrypt)
   user.password = newPassword;
   await user.save();
 
-  // Xóa session reset password
   await PasswordReset.deleteMany({ email: cleanEmail });
 
   return {
@@ -406,9 +384,7 @@ const resetPasswordWithToken = async ({ email, resetToken, newPassword }) => {
   };
 };
 
-/**
- * Đổi mật khẩu cho người dùng đã đăng nhập
- */
+// Đổi mật khẩu cho tài khoản đang đăng nhập
 const changePassword = async ({ userId, currentPassword, newPassword }) => {
   const user = await User.findById(userId).select('+password');
   if (!user) {

@@ -2,6 +2,7 @@ const { validationResult } = require('express-validator');
 const ownerRequestService = require('../services/ownerRequestService');
 const notificationService = require('../services/notificationService');
 
+//hiện thông báo hồ sơ đăng ký đối tác/sân mới chờ duyệt tới Admin
 const createRequest = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
@@ -9,7 +10,6 @@ const createRequest = async (req, res, next) => {
   try {
     const request = await ownerRequestService.createRequest(req.user, req.body);
 
-    // Chỉ bắn thông báo mới cho Admin nếu đây không phải bản ghi trùng idempotent vừa tạo từ POST /api/venues
     if (!request._alreadyExisted) {
       const isVenueRegistration = request.type === 'venue_registration';
       const notifType = isVenueRegistration ? 'NEW_VENUE' : 'NEW_VENUE_OWNER';

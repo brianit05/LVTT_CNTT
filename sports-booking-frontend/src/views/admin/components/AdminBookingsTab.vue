@@ -45,7 +45,6 @@ const emit = defineEmits(['openDetail', 'updateBookingStatus', 'resolveDispute',
 const pageSize = 10
 const currentPage = ref(1)
 
-// Bộ lọc đa tầng nội bộ
 const selectedRegion = ref('all')
 const selectedProvince = ref('all')
 const selectedVenue = ref('all')
@@ -55,7 +54,6 @@ const localSearch = ref(props.searchTerm || '')
 watch(() => props.statusFilter, (val) => { localStatus.value = val || 'all' })
 watch(() => props.searchTerm, (val) => { localSearch.value = val || '' })
 
-// Mapping Tỉnh thành theo Miền
 const regionToProvinces = {
   north: [
     'Hà Nội', 'Hải Phòng', 'Quảng Ninh', 'Bắc Ninh', 'Hải Dương', 'Hưng Yên', 'Hà Nam', 'Nam Định', 'Thái Bình', 'Ninh Bình', 'Vĩnh Phúc', 'Phú Thọ', 'Bắc Giang', 'Thái Nguyên', 'Lạng Sơn', 'Tuyên Quang', 'Cao Bằng', 'Hà Giang', 'Lào Cai', 'Yên Bái', 'Bắc Kạn', 'Điện Biên', 'Lai Châu', 'Sơn La', 'Hòa Bình'
@@ -80,7 +78,7 @@ function getVenueRegion(item) {
   if (regionToProvinces.central.some((p) => prov.includes(p.toLowerCase()))) return 'central'
   if (regionToProvinces.south.some((p) => prov.includes(p.toLowerCase()))) return 'south'
 
-  return 'south'
+  return 'unknown'
 }
 
 // Danh sách tỉnh khả dụng theo miền đang chọn
@@ -103,7 +101,6 @@ const availableVenues = computed(() => {
   return list
 })
 
-// Reset các bộ lọc con khi đổi bộ lọc cha
 watch(selectedRegion, () => {
   selectedProvince.value = 'all'
   selectedVenue.value = 'all'
@@ -119,22 +116,46 @@ watch([localStatus, localSearch, selectedVenue], () => {
   currentPage.value = 1
 })
 
+const disputedCount = computed(() => (props.bookings || []).filter((b) => b.dispute_status === 'reported').length)
+
+function getCommissionInfo(booking) {
+  if (booking.is_walk_in) {
+    return { amount: 0, label: 'Khách tại quầy (0%)', tone: 'text-slate-400' }
+  }
+  if (booking.status === 'cancelled' || booking.dispute_status === 'refunded') {
+    return { amount: 0, label: 'Đơn hủy / hoàn cọc', tone: 'text-slate-400' }
+  }
+  const amount =
+    booking.commission_amount !== undefined && booking.commission_amount !== null
+      ? Number(booking.commission_amount)
+      : booking.commission !== undefined && booking.commission !== null
+        ? Number(booking.commission)
+        : Math.round(Number(booking.total_price || 0) * 0.05)
+
+  if (booking.commission_paid_to_system) {
+    return { amount, label: 'Đã thu', tone: 'text-emerald-400 font-bold' }
+  }
+  if (booking.status === 'completed') {
+    return { amount, label: 'Chờ quyết toán', tone: 'text-amber-400 font-semibold' }
+  }
+  return { amount, label: 'Dự kiến', tone: 'text-slate-400' }
+}
+
 // Danh sách đơn sau khi áp dụng toàn bộ bộ lọc đa tầng
 const filteredList = computed(() => {
   const term = localSearch.value.toLowerCase().trim()
   let list = props.bookings || []
 
-  // 1. Lọc theo trạng thái
-  if (localStatus.value && localStatus.value !== 'all') {
+  if (localStatus.value === 'disputed') {
+    list = list.filter((b) => b.dispute_status === 'reported')
+  } else if (localStatus.value && localStatus.value !== 'all') {
     list = list.filter((b) => b.status === localStatus.value)
   }
 
-  // 2. Lọc theo miền
   if (selectedRegion.value !== 'all') {
     list = list.filter((b) => getVenueRegion(b.venue_id) === selectedRegion.value)
   }
 
-  // 3. Lọc theo tỉnh
   if (selectedProvince.value !== 'all') {
     list = list.filter((b) => {
       const p = String(b.venue_id?.province || b.venue_id?.city || '').toLowerCase()
@@ -142,12 +163,10 @@ const filteredList = computed(() => {
     })
   }
 
-  // 4. Lọc theo sân
   if (selectedVenue.value !== 'all') {
     list = list.filter((b) => String(b.venue_id?._id || b.venue_id) === selectedVenue.value)
   }
 
-  // 5. Lọc theo từ khóa tìm kiếm
   if (term) {
     list = list.filter((b) => {
       const code = String(b._id || '').slice(-6).toLowerCase()
@@ -193,9 +212,7 @@ function formatTimeSlot(start, end) {
       {{ requestMessage }}
     </div>
 
-    <!-- Multi-Tier Filter Toolbar -->
     <div class="bookings-multi-filter">
-      <!-- Row 1: Search & Status Filter -->
       <div class="filter-top-row">
         <div class="search-input-wrapper">
           <font-awesome-icon icon="magnifying-glass" class="search-ico" />
@@ -248,12 +265,19 @@ function formatTimeSlot(start, end) {
           >
             Đã hủy
           </button>
+          <button
+            type="button"
+            class="filter-pill"
+            :class="{ active: localStatus === 'disputed' }"
+            :style="disputedCount > 0 && localStatus !== 'disputed' ? 'border-color: rgba(244, 63, 94, 0.5); color: #fb7185;' : ''"
+            @click="localStatus = 'disputed'"
+          >
+            ⚠️ Khiếu nại ({{ disputedCount }})
+          </button>
         </div>
       </div>
 
-      <!-- Row 2: Region, Province, Venue Cascading Filters -->
       <div class="filter-location-row">
-        <!-- Region Filter -->
         <div class="filter-select-item">
           <span class="filter-label"><span class="filter-dot"></span>Miền:</span>
           <select v-model="selectedRegion" class="admin-select-dropdown">
@@ -264,7 +288,6 @@ function formatTimeSlot(start, end) {
           </select>
         </div>
 
-        <!-- Province Filter -->
         <div class="filter-select-item">
           <span class="filter-label"><span class="filter-dot"></span>Tỉnh / Thành:</span>
           <select v-model="selectedProvince" class="admin-select-dropdown">
@@ -279,7 +302,6 @@ function formatTimeSlot(start, end) {
           </select>
         </div>
 
-        <!-- Venue Filter -->
         <div class="filter-select-item">
           <span class="filter-label"><span class="filter-dot"></span>Cơ sở sân:</span>
           <select v-model="selectedVenue" class="admin-select-dropdown">
@@ -296,14 +318,12 @@ function formatTimeSlot(start, end) {
       </div>
     </div>
 
-    <!-- Meta Info Bar -->
     <div class="table-meta-bar">
       <span class="table-count-label">
         Hiển thị: <strong>{{ filteredList.length }}</strong> đơn đặt sân
       </span>
     </div>
 
-    <!-- Data Table (Đã bỏ cột 'Thanh toán' và bỏ nút 'Hoàn tất' của admin) -->
     <table class="data-table">
       <thead>
         <tr>
@@ -340,9 +360,9 @@ function formatTimeSlot(start, end) {
             <div class="price-cell">
               <strong>{{ currency.format(Number(booking.total_price || 0)) }}</strong>
               <small class="commission-text">
-                Hoa hồng sàn: +{{ currency.format(Number(booking.commission_amount || booking.total_price * 0.05 || 0)) }}
-                <span v-if="booking.commission_paid_to_system" class="text-emerald-400 font-bold"> (Đã thu)</span>
-                <span v-else class="text-amber-400 font-semibold"> (Chờ thu)</span>
+                Hoa hồng sàn:
+                {{ getCommissionInfo(booking).amount > 0 ? '+' : '' }}{{ currency.format(getCommissionInfo(booking).amount) }}
+                <span :class="getCommissionInfo(booking).tone"> ({{ getCommissionInfo(booking).label }})</span>
               </small>
             </div>
           </td>
@@ -391,7 +411,6 @@ function formatTimeSlot(start, end) {
                 Chi tiết
               </button>
 
-              <!-- Quản trị viên KHÔNG xác nhận đơn thay Chủ sân; chỉ xử lý khiếu nại / hoàn cọc hoặc hủy đơn vi phạm -->
               <template v-if="booking.dispute_status === 'reported'">
                 <button
                   type="button"
@@ -410,16 +429,6 @@ function formatTimeSlot(start, end) {
                   Từ chối KN
                 </button>
               </template>
-
-              <button
-                v-else-if="['pending', 'confirmed'].includes(booking.status)"
-                type="button"
-                class="action-btn reject"
-                :disabled="actionLoadingId === booking._id"
-                @click="emit('updateBookingStatus', booking._id, 'cancelled')"
-              >
-                Hủy đơn
-              </button>
             </div>
           </td>
         </tr>
@@ -432,7 +441,6 @@ function formatTimeSlot(start, end) {
       </tbody>
     </table>
 
-    <!-- Pagination -->
     <div v-if="totalPages > 1" class="pagination-wrap">
       <button
         type="button"

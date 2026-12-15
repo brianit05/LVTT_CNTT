@@ -3,25 +3,17 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useAdminNotificationStore } from '../stores/adminNotification'
+import { resolveNotificationRoute } from '../utils/notificationLink'
 
-// =========================================================
-// AUTH / ROUTER / STORES
-// =========================================================
 const auth = useAuthStore()
 const notificationStore = useAdminNotificationStore()
 const route = useRoute()
 const router = useRouter()
 
-// =========================================================
-// STATE
-// =========================================================
 const menuOpen = ref(false)
 const profileOpen = ref(false)
 const notifDropdownOpen = ref(false)
 
-// =========================================================
-// SLIDING GLOW INDICATOR
-// =========================================================
 const capsuleRef = ref(null)
 const tab0Ref = ref(null)
 const tab1Ref = ref(null)
@@ -87,9 +79,6 @@ watch(() => route.path, () => {
   })
 })
 
-// =========================================================
-// NOTIFICATIONS
-// =========================================================
 const unreadNotificationCount = computed(() => {
   return auth.isAuthenticated ? notificationStore.unreadCount : 0
 })
@@ -123,39 +112,13 @@ const handleNotifClick = async (notif) => {
     try {
       await auth.refreshUser()
     } catch {
-      // ignore
     }
   }
-  const url = normalizeNotificationUrl(notif.targetUrl)
+  const url = resolveNotificationRoute(notif)
   if (url) {
     router.push(url)
   }
 }
-
-function normalizeNotificationUrl(rawUrl) {
-  if (!rawUrl) return ''
-  const url = String(rawUrl).trim()
-  if (url === '/social') return '/community'
-  if (url === '/owner-registration' || url === '/owner-register') return '/owner/register'
-  if (url === '/dashboard' || url === '/owner-dashboard') return '/owner/dashboard'
-  if (url.startsWith('/dashboard?tab=')) {
-    const tab = new URLSearchParams(url.split('?')[1] || '').get('tab')
-    return tab && tab !== 'schedule' ? `/owner/${tab}` : '/owner/dashboard'
-  }
-  if (url === '/admin/ratings/pending' || url === '/admin/ratings' || url === '/admin?tab=ratings') {
-    return '/admin/reviews'
-  }
-  if (url.startsWith('/admin/ratings/')) {
-    return `/admin/reviews/${url.slice('/admin/ratings/'.length)}`
-  }
-  if (url.startsWith('/admin?tab=')) {
-    const tab = new URLSearchParams(url.split('?')[1] || '').get('tab')
-    const mapped = tab === 'ratings' ? 'reviews' : tab
-    return mapped && mapped !== 'overview' ? `/admin/${mapped}` : '/admin'
-  }
-  return url
-}
-// =========================================================
 const closeMobileMenu = () => {
   menuOpen.value = false
 }
@@ -192,9 +155,6 @@ const handleLogout = async () => {
   router.push('/')
 }
 
-// =========================================================
-// LISTENERS
-// =========================================================
 const handleClickOutside = (event) => {
   const target = event.target
   if (!(target instanceof Element)) return
@@ -216,7 +176,6 @@ const handleKeydown = (event) => {
 onMounted(() => {
   nextTick(() => {
     updateIndicator()
-    // Small timeout to guarantee font layout calculation
     setTimeout(updateIndicator, 100)
   })
   window.addEventListener('resize', updateIndicator)
@@ -232,13 +191,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- THANH NAVBAR CỐ ĐỊNH Ở TRÊN (STICKY TOP) -->
   <header class="sticky top-0 z-50 w-full bg-slate-950 border-b border-slate-800/80 shadow-md">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-24 flex items-center justify-between">
       
-      <!-- =================================================
-           1. LOGO TO VỪA (BÊN TRÁI)
-           ================================================== -->
       <RouterLink
         to="/"
         class="inline-flex items-center gap-2 transition hover:opacity-90 focus:outline-none"
@@ -252,19 +207,14 @@ onBeforeUnmount(() => {
         />
       </RouterLink>
 
-      <!-- =================================================
-           2. TOÀN BỘ CỤM BÊN PHẢI (MENU + CHUÔNG + TÀI KHOẢN)
-           ================================================== -->
       <div class="flex items-center gap-3 sm:gap-4">
         
-        <!-- CỤM MENU VIÊN NANG TRƯỢT PHÁT SÁNG (MODERN SLIDING GLOW CAPSULE) -->
         <nav
           ref="capsuleRef"
           class="modern-navbar-capsule hidden md:flex items-center"
           aria-label="Điều hướng chính"
           @mouseleave="hoveredIndex = null"
         >
-          <!-- VIÊN NANG PHÁT SÁNG TRƯỢT (SLIDING GLOWING INDICATOR) -->
           <div
             class="indicator"
             :style="{
@@ -274,7 +224,6 @@ onBeforeUnmount(() => {
             }"
           ></div>
 
-          <!-- TAB: TRANG CHỦ -->
           <RouterLink
             ref="tab0Ref"
             to="/"
@@ -286,7 +235,6 @@ onBeforeUnmount(() => {
             Trang chủ
           </RouterLink>
 
-          <!-- TAB: TÌM SÂN -->
           <RouterLink
             ref="tab1Ref"
             to="/search"
@@ -298,7 +246,6 @@ onBeforeUnmount(() => {
             Tìm sân
           </RouterLink>
 
-          <!-- TAB: CỘNG ĐỒNG -->
           <RouterLink
             ref="tab2Ref"
             to="/community"
@@ -311,9 +258,7 @@ onBeforeUnmount(() => {
           </RouterLink>
         </nav>
 
-        <!-- KẾ BÊN PHẢI: CHUÔNG THÔNG BÁO & TÀI KHOẢN (ĐÃ ĐĂNG NHẬP) -->
         <template v-if="auth.isAuthenticated">
-          <!-- CHUÔNG THÔNG BÁO -->
           <div class="navbar-notif relative flex items-center">
             <button
               type="button"
@@ -331,7 +276,6 @@ onBeforeUnmount(() => {
               </span>
             </button>
 
-            <!-- DROPDOWN THÔNG BÁO (NỀN TRẮNG XÁM, CHỮ ĐEN) -->
             <Transition
               enter-active-class="transition duration-200 ease-out"
               enter-from-class="opacity-0 translate-y-2 scale-95"
@@ -344,7 +288,6 @@ onBeforeUnmount(() => {
                 v-if="notifDropdownOpen"
                 class="absolute right-0 top-12 z-[999] w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-[0_20px_50px_rgba(0,0,0,0.35),0_0_0_1px_rgba(0,0,0,0.05)]"
               >
-                <!-- Header Thông báo -->
                 <div class="flex items-center justify-between pb-3 border-b border-slate-200">
                   <div class="flex items-center gap-2">
                     <span class="text-xs font-black uppercase tracking-wider text-slate-950">Thông báo</span>
@@ -365,7 +308,6 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
 
-                <!-- Danh sách thông báo -->
                 <div class="mt-3 max-h-80 overflow-y-auto space-y-2 pr-1.5 custom-dropdown-scrollbar">
                   <div
                     v-for="notif in notificationStore.notifications.slice(0, 20)"
@@ -398,7 +340,6 @@ onBeforeUnmount(() => {
             </Transition>
           </div>
 
-          <!-- Ô TÀI KHOẢN CHỨA DROPDOWN CAO CẤP -->
           <div class="navbar-profile relative">
             <button
               type="button"
@@ -406,7 +347,6 @@ onBeforeUnmount(() => {
               :class="{ 'ring-2 ring-[#BEEA4E]/50 border-[#BEEA4E] bg-slate-900': profileOpen }"
               @click.stop="toggleProfile"
             >
-              <!-- Avatar với Vành sáng Neon & Online dot -->
               <div class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-[1.5px] bg-gradient-to-tr from-[#BEEA4E] to-cyan-400 shadow-sm">
                 <span class="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-slate-950 text-white font-black text-xs">
                   <template v-if="auth.user?.avatar || auth.user?.profile?.avatar">
@@ -416,11 +356,9 @@ onBeforeUnmount(() => {
                     <span class="text-[#BEEA4E]">{{ auth.user?.name?.charAt(0)?.toUpperCase() || 'P' }}</span>
                   </template>
                 </span>
-                <!-- Chấm xanh Online -->
                 <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#BEEA4E] ring-2 ring-slate-950"></span>
               </div>
 
-              <!-- Tên tài khoản & Vai trò -->
               <div class="hidden sm:flex flex-col text-left min-w-0 pr-0.5">
                 <span class="max-w-[110px] truncate text-xs font-black text-white group-hover:text-[#BEEA4E] transition-colors leading-tight">
                   {{ auth.user?.name || 'Tài khoản' }}
@@ -430,13 +368,11 @@ onBeforeUnmount(() => {
                 </span>
               </div>
 
-              <!-- Mũi tên Dropdown xoay 180 độ -->
               <span class="text-slate-400 transition-transform duration-300 ml-0.5 group-hover:text-white" :class="{ 'rotate-180 text-[#BEEA4E]': profileOpen }">
                 <font-awesome-icon icon="fa-solid fa-chevron-down" class="text-[10px]" />
               </span>
             </button>
 
-            <!-- DROPDOWN TÀI KHOẢN CAO CẤP (NỀN TRẮNG XÁM, CHỮ ĐEN) -->
             <Transition
               enter-active-class="transition duration-200 ease-out"
               enter-from-class="opacity-0 translate-y-2 scale-95"
@@ -449,7 +385,6 @@ onBeforeUnmount(() => {
                 v-if="profileOpen"
                 class="absolute right-0 top-12 z-[999] w-72 rounded-2xl border border-slate-200 bg-white p-3 text-slate-900 shadow-[0_20px_50px_rgba(0,0,0,0.35),0_0_0_1px_rgba(0,0,0,0.05)]"
               >
-                <!-- Header Thông tin tài khoản -->
                 <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-100 border border-slate-200/80 mb-2.5 shadow-sm">
                   <div class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full p-[1.5px] bg-[#BEEA4E] shadow-sm">
                     <span class="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-slate-950 text-white font-black text-sm">
@@ -473,7 +408,6 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
 
-                <!-- Danh sách Menu -->
                 <div class="space-y-1">
                   <RouterLink
                     to="/profile"
@@ -622,7 +556,6 @@ onBeforeUnmount(() => {
           </div>
         </template>
 
-        <!-- KẾ BÊN PHẢI: KHÁCH CHƯA ĐĂNG NHẬP (GUEST) -->
         <template v-else>
           <RouterLink
             to="/login"
@@ -641,7 +574,6 @@ onBeforeUnmount(() => {
           </RouterLink>
         </template>
 
-        <!-- NÚT MENU TRÊN MOBILE -->
         <button
           type="button"
           class="md:hidden flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white transition cursor-pointer"
@@ -656,9 +588,6 @@ onBeforeUnmount(() => {
 
     </div>
 
-    <!-- =================================================
-         MENU MOBILE DRAWER
-         ================================================== -->
     <Transition
       enter-active-class="transition duration-200 ease-out"
       enter-from-class="opacity-0 -translate-y-2"
@@ -671,7 +600,6 @@ onBeforeUnmount(() => {
         v-if="menuOpen"
         class="md:hidden border-t border-slate-800 bg-slate-950 px-4 py-5 shadow-2xl text-slate-100 space-y-4"
       >
-        <!-- Liên kết điều hướng -->
         <div>
           <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Điều hướng</p>
           <div class="space-y-1">
@@ -716,7 +644,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- Tài khoản trên Mobile -->
         <div v-if="auth.isAuthenticated" class="pt-2 border-t border-slate-800">
           <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Tài khoản</p>
           <div class="space-y-1">
@@ -790,7 +717,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- Khách trên Mobile -->
         <div v-else class="pt-2 border-t border-slate-800 flex gap-2">
           <RouterLink
             to="/login"
@@ -813,9 +739,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* =========================================================
-   MODERN NAVBAR CAPSULE (Theo phong cách CSS trong ảnh mẫu)
-   ========================================================= */
 .modern-navbar-capsule {
   position: relative;
   padding: 4px;
@@ -839,10 +762,6 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   user-select: none;
 }
-
-/* =========================================================
-   SLIDING GLOWING INDICATOR (Viên nang phát sáng trượt)
-   ========================================================= */
 .indicator {
   position: absolute;
   top: 4px;
@@ -859,10 +778,6 @@ onBeforeUnmount(() => {
   pointer-events: none;
   z-index: 1;
 }
-
-/* =========================================================
-   CUSTOM SCROLLBAR
-   ========================================================= */
 .custom-scrollbar::-webkit-scrollbar {
   width: 4px;
 }

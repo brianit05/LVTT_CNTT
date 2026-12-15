@@ -16,7 +16,6 @@ const result = ref(null)
 const apiSuccess = ref(false)
 const errorMsg = ref('')
 
-// Trạng thái đối soát Server-to-Server QueryDR với VNPay
 const queryingDr = ref(false)
 const drReport = ref(null)
 
@@ -137,14 +136,12 @@ function formatVNPayDate(dateStr) {
         ]"
       ></div>
 
-      <!-- Loading state -->
       <div v-if="loading" class="py-16 text-center space-y-4">
         <div class="w-16 h-16 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin mx-auto"></div>
         <h2 class="text-xl font-bold text-white">Đang xác thực chữ ký HMAC-SHA512 từ VNPay...</h2>
         <p class="text-sm text-slate-400">Vui lòng không tắt hoặc tải lại trang này.</p>
       </div>
 
-      <!-- Result -->
       <div v-else class="space-y-6">
         <div class="text-center space-y-3">
           <div
@@ -194,7 +191,6 @@ function formatVNPayDate(dateStr) {
           </p>
         </div>
 
-        <!-- Details Box -->
         <div v-if="result" class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-5 space-y-3.5 text-sm">
           <div class="flex justify-between items-center pb-3 border-b border-slate-800">
             <span class="text-slate-400">
@@ -249,7 +245,6 @@ function formatVNPayDate(dateStr) {
             <span class="tabular-nums text-slate-300">{{ formatVNPayDate(result.payDate) }}</span>
           </div>
 
-          <!-- Server-to-Server QueryDR Live Reconciliation -->
           <div v-if="auth.isAuthenticated && (result.txnRef || route.query.vnp_TxnRef)" class="pt-3 border-t border-slate-800 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs text-slate-400">Đối soát độc lập Server-to-Server:</span>
@@ -279,7 +274,6 @@ function formatVNPayDate(dateStr) {
           </div>
         </div>
 
-        <!-- Next Steps Instruction -->
         <div v-if="isSuccess && !isCommissionSettlement && !isEquipmentRental" class="p-4 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-xs text-emerald-300/90 flex gap-3 items-start">
           <font-awesome-icon icon="fa-solid fa-circle-info" class="text-base text-emerald-400 mt-0.5" />
           <div>
@@ -288,7 +282,6 @@ function formatVNPayDate(dateStr) {
           </div>
         </div>
 
-        <!-- 1-Click Post-Booking Matchmaking CTA -->
         <div
           v-if="isSuccess && !isCommissionSettlement && !isEquipmentRental && result?.bookingId"
           class="rounded-2xl border border-[#BEEA4E]/60 bg-[#BEEA4E]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -310,7 +303,6 @@ function formatVNPayDate(dateStr) {
           </RouterLink>
         </div>
 
-        <!-- Action Buttons -->
         <div class="flex flex-col sm:flex-row gap-3 pt-2">
           <RouterLink
             :to="

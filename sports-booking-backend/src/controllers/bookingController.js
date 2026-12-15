@@ -21,6 +21,7 @@ const createWalkInBooking = async (req, res, next) => {
 
 // @route   POST /api/bookings/:id/dispute
 // @access  Private (Khách đặt đơn)
+//hiện thông báo khiếu nại hoàn cọc mới tới Admin và yêu cầu giải trình tới Chủ sân
 const reportDispute = async (req, res, next) => {
   try {
     const { booking, venue } = await bookingService.reportBookingDispute(
@@ -53,7 +54,7 @@ const reportDispute = async (req, res, next) => {
           title: 'Khách hàng gửi khiếu nại đơn đặt sân — Cần giải trình',
           message: `Khách hàng ${req.user.name} vừa gửi khiếu nại cho đơn #${String(booking._id).slice(-6).toUpperCase()} tại "${venue.name}": "${req.body.reason}". Vui lòng vào Trung tâm điều hành gửi giải trình đối chứng để Ban quản trị phân xử công tâm.`,
           targetId: booking._id,
-          targetUrl: '/owner/dashboard',
+          targetUrl: `/owner/dashboard?venueId=${venue._id}&bookingId=${booking._id}&action=dispute`,
           actorId: req.user._id,
           actorName: req.user.name,
           metadata: {
@@ -79,6 +80,7 @@ const reportDispute = async (req, res, next) => {
 
 // @route   PATCH /api/bookings/:id/dispute-response
 // @access  Private (Owner của cơ sở sân liên quan)
+//hiện thông báo Chủ sân đã gửi giải trình khiếu nại tới Admin
 const respondDisputeByOwner = async (req, res, next) => {
   try {
     const { booking, venue } = await bookingService.respondToBookingDisputeByOwner(

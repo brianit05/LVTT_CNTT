@@ -5,6 +5,7 @@ const notificationService = require('../services/notificationService');
 
 // @route   POST /api/posts
 // @access  Private
+//hiện thông báo bài đăng ghép kèo mới cần kiểm duyệt tới Admin
 const createPost = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
@@ -12,7 +13,6 @@ const createPost = async (req, res, next) => {
   try {
     const post = await postService.createPost(req.user._id, req.body);
 
-    // Chỉ gửi thông báo duyệt khẩn cho Admin khi bài đăng bị giữ ở trạng thái pending (chứa từ khóa nhạy cảm hoặc bật tiền kiểm)
     if (post.publishStatus === 'pending') {
       await notificationService.createNotification({
         type: 'NEW_POST',
@@ -47,6 +47,7 @@ const createPost = async (req, res, next) => {
 
 // @route   POST /api/posts/:id/report
 // @access  Private
+//hiện thông báo bài đăng bị báo cáo vi phạm cần hậu kiểm tới Admin
 const reportPost = async (req, res, next) => {
   try {
     const reason = String(req.body.reason || '').trim();
@@ -115,6 +116,7 @@ const getPost = async (req, res, next) => {
 
 // @route   PUT /api/posts/:id
 // @access  Private (chủ bài đăng)
+//hiện thông báo bài đăng chỉnh sửa cần kiểm duyệt lại tới Admin
 const updatePost = async (req, res, next) => {
   try {
     const post = await postService.getPostById(req.params.id);
@@ -166,6 +168,7 @@ const deletePost = async (req, res, next) => {
 
 // @route   POST /api/posts/:id/comments
 // @access  Private
+//hiện thông báo bình luận mới trên bài ghép kèo tới chủ bài viết
 const addComment = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
@@ -173,7 +176,6 @@ const addComment = async (req, res, next) => {
   try {
     const comment = await commentService.addComment(req.params.id, req.user._id, req.body.content);
 
-    // Gửi thông báo realtime cho Chủ bài đăng nếu người bình luận không phải là chính chủ
     if (comment._postOwnerId && String(comment._postOwnerId) !== String(req.user._id)) {
       try {
         const preview = String(req.body.content || '').trim().slice(0, 80);
@@ -225,12 +227,12 @@ const deleteComment = async (req, res, next) => {
   }
 };
 
+//hiện thông báo có người xin tham gia ghép kèo tới chủ bài viết
 const requestJoin = async (req, res, next) => {
   try {
     const request = await postService.requestJoin(req.params.id, req.user._id);
     const post = await postService.getPostById(req.params.id);
 
-    // Tạo notification gửi cho Chủ bài đăng
     if (post && post.user_id && post.user_id._id) {
       await notificationService.createNotification({
         user_id: post.user_id._id,
@@ -265,13 +267,13 @@ const getJoinRequests = async (req, res, next) => {
   }
 };
 
+//hiện thông báo kết quả duyệt tham gia ghép kèo tới người xin vào
 const reviewJoinRequest = async (req, res, next) => {
   try {
     const { status, reason } = req.body;
     const request = await postService.reviewJoinRequest(req.params.id, req.params.requestId, req.user._id, status, reason);
     const post = await postService.getPostById(req.params.id);
 
-    // Tạo notification gửi cho Người xin tham gia
     if (request && request.user_id) {
       const isAccepted = status === 'accepted';
       let notifMessage = isAccepted

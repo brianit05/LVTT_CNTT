@@ -131,7 +131,6 @@ const paginatedList = computed(() => {
       </tbody>
     </table>
 
-    <!-- Pagination -->
     <div v-if="totalPages > 1" class="pagination-wrap">
       <button
         type="button"

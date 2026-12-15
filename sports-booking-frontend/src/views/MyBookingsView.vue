@@ -8,6 +8,7 @@ import SmartSplitBillModal from '../components/booking/SmartSplitBillModal.vue'
 import MyBookingsTimetableSection from '../components/booking/MyBookingsTimetableSection.vue'
 import MyBookingsListSection from '../components/booking/MyBookingsListSection.vue'
 import MyEquipmentRentalsSection from '../components/booking/MyEquipmentRentalsSection.vue'
+import ReasonPicker from '../components/common/ReasonPicker.vue'
 import { redirectToRealVNPayGateway } from '../utils/vnpayRedirect'
 
 const toastStore = useToastStore()
@@ -32,16 +33,14 @@ const currentWeekOffset = ref(0)
 const searchQuery = ref('')
 const selectedTab = ref('all')
 
-// Equipment Rentals state
 const equipmentRentals = ref([])
 const loadingEquipmentRentals = ref(false)
 const equipmentStatusFilter = ref('all')
 const cancellingRentalId = ref('')
 const payingRentalId = ref('')
 
-// Modals state
 const showCancelModal = ref(false)
-const cancelModalMode = ref('booking') // 'booking' | 'rental'
+const cancelModalMode = ref('booking')
 const cancelTarget = ref(null)
 const cancelReason = ref('')
 const cancelSubmitting = ref(false)
@@ -58,12 +57,24 @@ const disputeReason = ref('')
 const disputeSubmitting = ref(false)
 
 watch(
-  () => route.query.tab,
-  (tabVal) => {
-    if (tabVal === 'equipment' || tabVal === 'list' || tabVal === 'timetable') {
+  () => [route.query.tab, route.query.bookingId, route.query.rentalId],
+  ([tabVal, qBookingId, qRentalId]) => {
+    if (tabVal === 'equipment' || qRentalId) {
+      viewMode.value = 'equipment'
+      equipmentStatusFilter.value = 'all'
+      return
+    }
+    if (qBookingId) {
+      viewMode.value = 'list'
+      selectedTab.value = 'all'
+      searchQuery.value = String(qBookingId).slice(-6).toUpperCase()
+      return
+    }
+    if (tabVal === 'list' || tabVal === 'timetable') {
       viewMode.value = tabVal
     }
-  }
+  },
+  { immediate: true }
 )
 
 function switchViewMode(mode) {
@@ -77,9 +88,6 @@ function switchViewMode(mode) {
   router.replace({ path: '/my-bookings', query: nextQuery })
 }
 
-// =========================================================
-// STATS COMPUTATIONS
-// =========================================================
 const upcomingBookings = computed(() =>
   bookings.value.filter(
     (b) => new Date(b.start_time).getTime() > nowMs.value && b.status !== 'cancelled'
@@ -89,9 +97,6 @@ const upcomingBookings = computed(() =>
 const pendingCount = computed(() => bookings.value.filter((b) => b.status === 'pending').length)
 const completedCount = computed(() => bookings.value.filter((b) => b.status === 'completed').length)
 
-// =========================================================
-// API FETCHERS
-// =========================================================
 async function fetchBookings() {
   loading.value = true
   errorMsg.value = ''
@@ -117,9 +122,6 @@ async function fetchMyEquipmentRentals() {
   }
 }
 
-// =========================================================
-// PAYMENTS (BOOKING DEPOSIT & STANDALONE EQUIPMENT RENTAL)
-// =========================================================
 async function payDepositVNPay(b) {
   const bookingId = b.bookings?.[0]?._id || b._id
   if (!bookingId || payingDepositId.value) return
@@ -177,9 +179,6 @@ async function payRentalVNPay(rental) {
   }
 }
 
-// =========================================================
-// CANCELLATION (SINGLE ATOMIC CALL FOR GROUP BOOKINGS + RENTAL CONFIRM)
-// =========================================================
 function openCancelBookingModal(item) {
   cancelModalMode.value = 'booking'
   cancelTarget.value = item
@@ -225,7 +224,6 @@ async function submitCancel() {
     return
   }
 
-  // Booking cancellation: Backend cancelBookingByUser atomically cancels the entire group_id in one call
   try {
     const item = cancelTarget.value
     const primaryBookingId = item.bookings?.[0]?._id || item._id
@@ -252,9 +250,6 @@ async function submitCancel() {
   }
 }
 
-// =========================================================
-// DISPUTE / REFUND REQUEST
-// =========================================================
 function handleReportDispute(b) {
   const targetId = b.bookings?.[0]?._id || b._id
   if (!targetId) return
@@ -294,9 +289,6 @@ async function submitDispute() {
   }
 }
 
-// =========================================================
-// MODALS & NAVIGATION HELPERS
-// =========================================================
 function openTicketModal(b) {
   const targetId = b.bookings?.[0]?._id || b._id
   if (!targetId) return
@@ -352,13 +344,11 @@ onUnmounted(() => {
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-[#BEEA4E] selection:text-slate-950 pb-20">
-    <!-- Hero Header Banner -->
     <header class="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-[#F3FCE0] via-white to-slate-50 pt-8 pb-10 px-4 sm:px-6 lg:px-8">
       <div class="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-[#BEEA4E]/25 blur-3xl"></div>
       <div class="pointer-events-none absolute -right-40 top-0 h-96 w-96 rounded-full bg-emerald-200/30 blur-3xl"></div>
 
       <div class="mx-auto max-w-7xl relative">
-        <!-- Top Badge & Quick Actions Bar -->
         <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div class="inline-flex items-center gap-2 rounded-full border border-slate-900/15 bg-[#BEEA4E] px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-sm">
             <font-awesome-icon icon="fa-solid fa-calendar-check" class="text-xs" />
@@ -384,7 +374,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Title & View Mode Switcher -->
         <div class="mt-2 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div class="space-y-4 max-w-3xl mt-2 text-left">
             <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase tracking-tight text-black leading-tight drop-shadow-md">
@@ -399,7 +388,6 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <!-- View Mode Switcher Pills -->
           <div class="inline-flex flex-wrap rounded-2xl border-2 border-slate-900/10 bg-white p-1.5 shadow-sm shrink-0 gap-1">
             <button
               type="button"
@@ -445,7 +433,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Global Stats Matrix Cards -->
         <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
           <div
             class="relative overflow-hidden rounded-2xl border bg-white p-4 shadow-sm transition cursor-pointer hover:border-[#BEEA4E]"
@@ -514,7 +501,6 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <!-- Main Content Section -->
     <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8">
       <MyBookingsTimetableSection
         v-if="viewMode === 'timetable'"
@@ -562,7 +548,6 @@ onUnmounted(() => {
       />
     </main>
 
-    <!-- Modal Hủy đặt sân / Hủy phiếu thuê dụng cụ -->
     <Teleport to="body">
       <div
         v-if="showCancelModal"
@@ -601,17 +586,27 @@ onUnmounted(() => {
               Lưu ý: Đơn đã xác nhận hoặc đã đặt cọc chỉ được tự hủy trực tuyến trước giờ thi đấu tối thiểu theo quy định của hệ thống.
             </p>
 
-            <div>
-              <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
-                Lý do hủy
-              </label>
-              <textarea
-                v-model="cancelReason"
-                rows="3"
-                placeholder="Ví dụ: Bận việc đột xuất, đổi thời gian thi đấu, thời tiết..."
-                class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#96c421] focus:bg-white focus:outline-none transition"
-              ></textarea>
-            </div>
+            <ReasonPicker
+              v-model="cancelReason"
+              :options="
+                cancelModalMode === 'rental'
+                  ? [
+                      'Không còn nhu cầu thuê dụng cụ',
+                      'Đặt nhầm số lượng hoặc loại dụng cụ',
+                      'Thay đổi lịch thi đấu / hủy lịch đặt sân',
+                      'Đã tự chuẩn bị dụng cụ cá nhân',
+                    ]
+                  : [
+                      'Bận việc đột xuất, thay đổi lịch cá nhân',
+                      'Đặt nhầm khung giờ hoặc loại sân',
+                      'Thời tiết xấu không thể thi đấu',
+                      'Không đủ người tham gia kèo',
+                    ]
+              "
+              label="Lý do hủy"
+              :required="false"
+              placeholder="Nhập lý do hủy cụ thể của bạn..."
+            />
           </div>
 
           <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50 shrink-0">
@@ -637,7 +632,6 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
-    <!-- Modal Khiếu nại / Hoàn cọc -->
     <Teleport to="body">
       <div
         v-if="showDisputeModal"
@@ -668,17 +662,19 @@ onUnmounted(() => {
               Gửi yêu cầu đối soát hoàn tiền cọc tới Ban quản trị PlayNEX đối với đơn đặt tại
               <strong>{{ disputeTarget?.venue?.name || 'cơ sở sân' }}</strong>.
             </p>
-            <div>
-              <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
-                Lý do khiếu nại chi tiết (tối thiểu 10 ký tự)
-              </label>
-              <textarea
-                v-model="disputeReason"
-                rows="4"
-                placeholder="VD: Sân đóng cửa không thông báo trước, trùng sân tại quầy, mưa ngập không thể thi đấu..."
-                class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#96c421] focus:bg-white focus:outline-none transition"
-              ></textarea>
-            </div>
+            <ReasonPicker
+              v-model="disputeReason"
+              :options="[
+                'Sân đóng cửa hoặc bảo trì đột xuất không thông báo trước',
+                'Bị trùng lịch sân tại quầy lễ tân khi đến nhận sân',
+                'Mưa lớn / ngập sân không thể tổ chức thi đấu',
+                'Chất lượng sân hoặc dụng cụ không đúng mô tả',
+                'Sai lệch số tiền cọc hoặc phí phát sinh tại sân',
+              ]"
+              label="Lý do khiếu nại chi tiết (tối thiểu 10 ký tự)"
+              :rows="4"
+              placeholder="Nhập mô tả chi tiết sự cố tại sân (tối thiểu 10 ký tự)..."
+            />
           </div>
 
           <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50 shrink-0">
@@ -703,10 +699,8 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
-    <!-- Modal Vé Điện Tử QR Check-in & Xuất Hóa Đơn PDF -->
     <BookingTicketModal v-model="showTicketModal" :booking-id="activeTicketBookingId" />
 
-    <!-- Modal Chia Tiền Quỹ Kèo Tự Động & VietQR -->
     <SmartSplitBillModal
       v-model="showSplitBillModal"
       :booking-id="activeSplitBookingId"

@@ -23,7 +23,6 @@ export const initializeSocket = (user = null) => {
     return null
   }
 
-  // Nếu đổi tài khoản / đổi JWT token thì ngắt socket cũ và tạo kết nối xác thực mới
   if (socket && activeToken && activeToken !== token) {
     disconnectSocket()
   }

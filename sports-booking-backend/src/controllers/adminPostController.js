@@ -18,6 +18,7 @@ const getPendingPosts = async (req, res, next) => {
     const [posts, total] = await Promise.all([
       Post.find(query)
         .populate('user_id', 'name avatar email')
+        .populate('reports.user_id', 'name avatar email')
         .sort({ reportCount: -1, createdAt: -1 })
         .skip(skip)
         .limit(Number(limit))
@@ -50,7 +51,8 @@ const getPostDetail = async (req, res, next) => {
 
     const post = await Post.findById(id)
       .populate('user_id', 'name avatar email phone')
-      .populate('reviewedBy', 'name email');
+      .populate('reviewedBy', 'name email')
+      .populate('reports.user_id', 'name avatar email');
 
     if (!post) {
       const error = new Error('Không tìm thấy bài đăng');
@@ -68,6 +70,7 @@ const getPostDetail = async (req, res, next) => {
 };
 
 // Duyệt bài đăng (approve)
+//hiện thông báo bài đăng ghép kèo đã được duyệt tới tác giả
 const approvePost = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -88,13 +91,15 @@ const approvePost = async (req, res, next) => {
       throw error;
     }
 
-    // Cập nhật bài đăng
     post.publishStatus = 'approved';
     post.reviewedBy = adminId;
     post.reviewedAt = new Date();
+    if (post.reportCount > 0 || (post.reports && post.reports.length > 0)) {
+      post.reports = [];
+      post.reportCount = 0;
+    }
     await post.save();
 
-    // Tự động đánh dấu đã đọc thông báo Admin & lưu vết Audit Log
     await notificationService.markAdminNotificationsAsReadByTarget([post._id]);
     await auditService.recordAuditLog({
       adminUser: req.user,
@@ -104,7 +109,6 @@ const approvePost = async (req, res, next) => {
       summary: `Phê duyệt bài đăng cộng đồng "${post.title}"`,
     });
 
-    // Tạo notification cho tác giả bài đăng
     await notificationService.createNotification({
       user_id: post.user_id,
       type: 'POST_APPROVED',
@@ -131,6 +135,7 @@ const approvePost = async (req, res, next) => {
 };
 
 // Từ chối bài đăng (reject)
+//hiện thông báo bài đăng ghép kèo bị từ chối tới tác giả
 const rejectPost = async (req, res, next) => {
   try {
     const { reason } = req.body;
@@ -152,20 +157,19 @@ const rejectPost = async (req, res, next) => {
       throw error;
     }
 
-    if (post.publishStatus !== 'pending') {
-      const error = new Error('Bài đăng này không ở trạng thái chờ duyệt');
+    const isReportedApprovedPost = post.publishStatus === 'approved' && (post.reportCount > 0 || (post.reports && post.reports.length > 0));
+    if (post.publishStatus !== 'pending' && !isReportedApprovedPost) {
+      const error = new Error('Bài đăng này không ở trạng thái chờ duyệt hoặc bị báo cáo vi phạm');
       error.statusCode = 400;
       throw error;
     }
 
-    // Cập nhật bài đăng
     post.publishStatus = 'rejected';
     post.reviewedBy = adminId;
     post.reviewedAt = new Date();
     post.rejectionReason = reason;
     await post.save();
 
-    // Tự động đánh dấu đã đọc thông báo Admin & lưu vết Audit Log
     await notificationService.markAdminNotificationsAsReadByTarget([post._id]);
     await auditService.recordAuditLog({
       adminUser: req.user,
@@ -176,7 +180,6 @@ const rejectPost = async (req, res, next) => {
       metadata: { reason },
     });
 
-    // Tạo notification cho tác giả bài đăng
     await notificationService.createNotification({
       user_id: post.user_id,
       type: 'POST_REJECTED',
@@ -240,10 +243,54 @@ const deletePost = async (req, res, next) => {
   }
 };
 
+// Bỏ qua báo cáo vi phạm và giữ lại bài đăng sau khi Admin hậu kiểm
+const dismissPostReports = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const adminId = req.user._id;
+
+    const post = await Post.findById(id);
+    if (!post) {
+      const error = new Error('Không tìm thấy bài đăng');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const clearedCount = post.reportCount || (post.reports ? post.reports.length : 0);
+    post.reports = [];
+    post.reportCount = 0;
+    if (post.publishStatus === 'pending' && clearedCount > 0) {
+      post.publishStatus = 'approved';
+      post.reviewedBy = adminId;
+      post.reviewedAt = new Date();
+    }
+    await post.save();
+
+    await notificationService.markAdminNotificationsAsReadByTarget([post._id]);
+    await auditService.recordAuditLog({
+      adminUser: req.user,
+      action: 'DISMISS_POST_REPORTS',
+      targetType: 'post',
+      targetId: post._id,
+      summary: `Bỏ qua ${clearedCount} báo cáo vi phạm và giữ lại bài đăng "${post.title}"`,
+      metadata: { clearedCount },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Đã bỏ qua báo cáo vi phạm và giữ lại bài đăng.',
+      data: post,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getPendingPosts,
   getPostDetail,
   approvePost,
   rejectPost,
+  dismissPostReports,
   deletePost,
 };

@@ -17,12 +17,13 @@ import OwnerVenuesCourtsTab from '../components/owner/OwnerVenuesCourtsTab.vue'
 import OwnerEquipmentManagementTab from '../components/owner/OwnerEquipmentManagementTab.vue'
 import OwnerFinanceCommissionTab from '../components/owner/OwnerFinanceCommissionTab.vue'
 import OwnerReviewsTab from '../components/owner/OwnerReviewsTab.vue'
+import ReasonPicker from '../components/common/ReasonPicker.vue'
 
 const route = useRoute()
 const router = useRouter()
 const toastStore = useToastStore()
 
-const activeTab = ref('schedule') // 'schedule' | 'venues' | 'equipment' | 'finance' | 'reviews'
+const activeTab = ref('schedule')
 const loading = ref(true)
 
 const venues = ref([])
@@ -45,7 +46,6 @@ const revenueReport = ref({
   },
 })
 
-// Modals state
 const showVenueFormModal = ref(false)
 const activeEditingVenue = ref(null)
 
@@ -79,6 +79,8 @@ const submittingDisputeResponse = ref(false)
 
 const confirmingBookingId = ref(null)
 const settlingCommission = ref(false)
+const highlightedBookingId = ref('')
+const lastHandledDeepLinkKey = ref('')
 
 const selectedVenue = computed(
   () => venues.value.find((v) => v._id === selectedVenueId.value) || null
@@ -129,7 +131,10 @@ const selectedVenueStats = computed(() => {
 async function fetchVenues() {
   const { data } = await api.get('/venues/mine')
   venues.value = data?.data?.venues || []
-  if (venues.value.length && !venues.value.some((v) => v._id === selectedVenueId.value)) {
+  const queryVenueId = String(route.query?.venueId || '').trim()
+  if (queryVenueId && venues.value.some((v) => String(v._id) === queryVenueId)) {
+    selectedVenueId.value = queryVenueId
+  } else if (venues.value.length && !venues.value.some((v) => v._id === selectedVenueId.value)) {
     const firstApproved = venues.value.find((v) => v.status === 'approved')
     selectedVenueId.value = (firstApproved || venues.value[0])._id
   }
@@ -262,11 +267,56 @@ watch(
   { immediate: true }
 )
 
+// Tự động định vị đúng đơn đặt sân & mở modal giải trình nếu đi từ thông báo deep-link
+function applyDeepLinkBookingAction() {
+  const queryBookingId = String(route.query?.bookingId || '').trim()
+  const queryAction = String(route.query?.action || '').trim()
+  if (!queryBookingId) return
+
+  const key = `${selectedVenueId.value}:${queryBookingId}:${queryAction}`
+  if (lastHandledDeepLinkKey.value === key) return
+
+  const matched = (bookings.value || []).find(
+    (b) => String(b._id) === queryBookingId || (b.group_id && String(b.group_id) === queryBookingId)
+  )
+  if (!matched) return
+
+  lastHandledDeepLinkKey.value = key
+  highlightedBookingId.value = String(matched._id)
+
+  if (queryAction === 'dispute' && matched.dispute_status === 'reported') {
+    openDisputeResponseModal({ type: 'single', booking: matched })
+  }
+
+  setTimeout(() => {
+    if (highlightedBookingId.value === String(matched._id)) {
+      highlightedBookingId.value = ''
+    }
+  }, 6000)
+}
+
+watch(
+  () => [route.query?.venueId, route.query?.bookingId, route.query?.action],
+  async ([qVenueId, qBookingId]) => {
+    const targetVenue = String(qVenueId || '').trim()
+    if (targetVenue && venues.value.some((v) => String(v._id) === targetVenue)) {
+      if (String(selectedVenueId.value) !== targetVenue) {
+        selectedVenueId.value = targetVenue
+        return
+      }
+    }
+    if (qBookingId && bookings.value.length) {
+      applyDeepLinkBookingAction()
+    }
+  }
+)
+
 onMounted(async () => {
   activeTab.value = resolveOwnerTabFromRoute()
   try {
     await fetchVenues()
     await refreshVenueData()
+    applyDeepLinkBookingAction()
   } catch (err) {
     toastStore.show(
       err.response?.data?.message || 'Không thể tải dữ liệu trung tâm chủ sân.',
@@ -286,9 +336,9 @@ watch(selectedVenueId, async (newId) => {
     fetchUnansweredReviewsBadge(),
     fetchActiveEquipmentBadge(),
   ])
+  applyDeepLinkBookingAction()
 })
 
-// Venue & Court Handlers
 function openCreateVenueModal() {
   activeEditingVenue.value = null
   showVenueFormModal.value = true
@@ -494,12 +544,8 @@ function jumpToVenueSchedule(venueId) {
 
 <template>
   <div class="min-h-screen bg-[#F8FAFC] text-slate-900 font-body antialiased pb-16">
-    <!-- =========================================================================
-         COMPACT OPERATIONAL WORKSPACE BAR (EDITORIAL SAAS STYLE)
-         ========================================================================= -->
     <header class="border-b border-slate-200/80 bg-white">
       <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-0 space-y-4">
-        <!-- Row 1: Workspace Title + Instant Receptionist / POS Actions -->
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div class="min-w-0">
             <div class="flex items-center gap-2.5 flex-wrap">
@@ -519,7 +565,6 @@ function jumpToVenueSchedule(venueId) {
             </p>
           </div>
 
-          <!-- Instant POS Action Buttons -->
           <div class="flex items-center gap-2 flex-wrap shrink-0">
             <button
               type="button"
@@ -551,12 +596,10 @@ function jumpToVenueSchedule(venueId) {
           </div>
         </div>
 
-        <!-- Row 2: Active Venue Switcher + Live Venue Pulse Strip -->
         <div
           v-if="venues.length"
           class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pt-3 border-t border-slate-100"
         >
-          <!-- Venue Switcher -->
           <div class="flex items-center gap-2.5 flex-wrap">
             <label for="owner-venue-select" class="text-xs font-medium text-slate-500">
               Cơ sở:
@@ -584,7 +627,6 @@ function jumpToVenueSchedule(venueId) {
             </select>
           </div>
 
-          <!-- Compact KPI Chips -->
           <div class="flex items-center gap-2 flex-wrap text-xs tabular-nums">
             <div class="inline-flex items-center gap-1.5 rounded-lg bg-slate-100/80 px-2.5 py-1.5 text-slate-600">
               <span>Ca hôm nay:</span>
@@ -616,7 +658,6 @@ function jumpToVenueSchedule(venueId) {
           </div>
         </div>
 
-        <!-- Row 3: 5 Specialized Navigation Tabs -->
         <nav v-if="venues.length" class="flex items-center gap-1 overflow-x-auto pt-1">
           <button
             v-for="tab in [
@@ -680,17 +721,12 @@ function jumpToVenueSchedule(venueId) {
       </div>
     </header>
 
-    <!-- =========================================================================
-         MAIN WORKSPACE CONTENT
-         ========================================================================= -->
     <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-6">
-      <!-- Skeleton Loading State -->
       <div v-if="loading" class="space-y-4">
         <div class="h-36 rounded-3xl bg-slate-200/70 animate-pulse"></div>
         <div class="h-80 rounded-3xl bg-slate-200/70 animate-pulse"></div>
       </div>
 
-      <!-- Onboarding Empty State when Owner has 0 venues -->
       <section
         v-else-if="!venues.length"
         class="rounded-3xl border border-slate-200 bg-white p-8 sm:p-12 text-center max-w-2xl mx-auto shadow-sm mt-8"
@@ -714,7 +750,6 @@ function jumpToVenueSchedule(venueId) {
         </button>
       </section>
 
-      <!-- Active Tab Views -->
       <template v-else>
         <OwnerScheduleBookingsTab
           v-if="activeTab === 'schedule'"
@@ -722,6 +757,7 @@ function jumpToVenueSchedule(venueId) {
           :courts="courts"
           :bookings="bookings"
           :confirming-booking-id="confirmingBookingId"
+          :highlighted-booking-id="highlightedBookingId"
           @open-walk-in="openWalkInModal"
           @confirm-row="handleConfirmRow"
           @confirm-played="handleConfirmPlayed"
@@ -772,9 +808,6 @@ function jumpToVenueSchedule(venueId) {
       </template>
     </main>
 
-    <!-- =========================================================================
-         SHARED MODALS
-         ========================================================================= -->
     <OwnerVenueFormModal
       v-model="showVenueFormModal"
       :venue="activeEditingVenue"
@@ -814,7 +847,6 @@ function jumpToVenueSchedule(venueId) {
       :booking-id="activeOwnerInvoiceBookingId"
     />
 
-    <!-- Customer Contact Modal -->
     <Teleport to="body">
       <div
         v-if="showCustomerModal"
@@ -861,7 +893,6 @@ function jumpToVenueSchedule(venueId) {
       </div>
     </Teleport>
 
-    <!-- Cancel Booking Modal -->
     <Teleport to="body">
       <div
         v-if="showCancelModal"
@@ -886,12 +917,17 @@ function jumpToVenueSchedule(venueId) {
             Nhập lý do hủy ca chơi để hệ thống gửi thông báo rõ ràng đến khách hàng:
           </p>
 
-          <textarea
+          <ReasonPicker
             v-model="cancelReason"
-            rows="3"
-            placeholder="VD: Sân bảo trì hệ thống điện đột xuất / Theo yêu cầu đổi lịch của khách..."
-            class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-medium text-slate-900 focus:border-[#96c421] focus:bg-white focus:outline-none"
-          ></textarea>
+            :options="[
+              'Sân đang bảo trì hệ thống điện / mặt sân đột xuất',
+              'Thời tiết xấu (mưa lớn / ngập sân) không đảm bảo an toàn',
+              'Trùng lịch đặt trực tiếp tại quầy lễ tân',
+              'Hủy hộ theo yêu cầu trực tiếp từ khách hàng',
+            ]"
+            label="Chọn lý do hủy đơn gửi tới khách hàng"
+            placeholder="Nhập lý do hủy cụ thể gửi tới khách hàng..."
+          />
 
           <div class="mt-5 pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
             <button
@@ -914,7 +950,6 @@ function jumpToVenueSchedule(venueId) {
       </div>
     </Teleport>
 
-    <!-- Owner Dispute Explanation Modal -->
     <Teleport to="body">
       <div
         v-if="showDisputeResponseModal"

@@ -108,7 +108,6 @@ function goToHome() {
     </div>
 
     <div class="header-right">
-      <!-- Theme Switcher Toggle Button -->
       <button
         type="button"
         class="admin-theme-toggle-btn"
@@ -122,7 +121,6 @@ function goToHome() {
         <span class="theme-toggle-text">{{ theme === 'light' ? 'Giao diện Sáng' : 'Giao diện Tối' }}</span>
       </button>
 
-      <!-- Notifications Bell Button with Popover -->
       <div class="relative">
         <button
           type="button"
@@ -140,7 +138,6 @@ function goToHome() {
           </span>
         </button>
 
-        <!-- Notification Popover Dropdown -->
         <div
           v-if="showNotifications"
           class="admin-notif-popover"
@@ -197,7 +194,6 @@ function goToHome() {
         </div>
       </div>
 
-      <!-- Quick Refresh Button -->
       <button
         type="button"
         class="header-action-btn"
@@ -208,7 +204,6 @@ function goToHome() {
         <font-awesome-icon icon="rotate-right" />
       </button>
 
-      <!-- View Public Site Button -->
       <button
         type="button"
         class="header-link-btn"
@@ -219,7 +214,6 @@ function goToHome() {
         <span>Trang chủ</span>
       </button>
 
-      <!-- Admin Profile & Logout -->
       <div class="admin-profile-pill">
         <div class="profile-avatar">
           <font-awesome-icon icon="circle-user" />

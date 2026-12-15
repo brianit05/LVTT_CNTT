@@ -239,7 +239,6 @@ async function handleSubmit() {
   }
 }
 
-// Password Change Form State
 const pwForm = reactive({
   currentPassword: '',
   newPassword: '',
@@ -319,13 +318,11 @@ onUnmounted(() => {
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-[#BEEA4E] selection:text-slate-950 pb-20">
-    <!-- Hero Header Banner -->
     <header class="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-[#F3FCE0] via-white to-slate-50 pt-8 pb-10 px-4 sm:px-6 lg:px-8">
       <div class="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-[#BEEA4E]/25 blur-3xl"></div>
       <div class="pointer-events-none absolute -right-40 top-0 h-96 w-96 rounded-full bg-cyan-200/30 blur-3xl"></div>
 
       <div class="mx-auto max-w-7xl relative">
-        <!-- Top Badge & Quick Actions Bar -->
         <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div class="inline-flex items-center gap-2 rounded-full border border-slate-900/15 bg-[#BEEA4E] px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-sm">
             <font-awesome-icon icon="fa-solid fa-id-card" class="text-xs" />
@@ -370,7 +367,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- User Identity Spotlight in Hero -->
         <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5 mt-4">
           <div class="relative h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-full border-4 border-white shadow-lg overflow-hidden bg-slate-900 text-white flex items-center justify-center">
             <img
@@ -433,7 +429,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Global Stats Matrix -->
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="flex items-center justify-between text-slate-400 mb-1">
@@ -476,9 +471,7 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <!-- Main Container (2-Column Grid) -->
     <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8">
-      <!-- Notifications -->
       <div v-if="errorMsg" class="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-800 flex items-center justify-between shadow-sm">
         <div class="flex items-center gap-2">
           <font-awesome-icon icon="fa-solid fa-triangle-exclamation" class="text-rose-600 text-sm" />
@@ -499,17 +492,13 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <!-- Loading State -->
       <div v-if="loading" class="py-20 text-center">
         <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-[#76933d]"></div>
         <p class="mt-2 text-xs font-extrabold uppercase text-slate-500">Đang tải thông tin hồ sơ...</p>
       </div>
 
-      <!-- 2-Column Grid -->
       <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <!-- Left Column: Reputation, Summary & Upcoming Bookings (5 cols) -->
         <aside class="lg:col-span-5 space-y-6">
-          <!-- Card 0: Membership & Reputation Progress -->
           <section
             v-if="membershipTier"
             class="rounded-3xl border-2 border-[#BEEA4E] bg-gradient-to-br from-[#F3FCE0]/80 via-white to-slate-50 p-6 shadow-md space-y-4"
@@ -577,7 +566,6 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <!-- Card 1: Account Overview -->
           <section class="rounded-3xl border-2 border-slate-900/10 bg-white p-6 sm:p-7 shadow-xl shadow-slate-200/80 relative overflow-hidden">
             <div class="absolute inset-x-0 top-0 h-2 bg-slate-950"></div>
 
@@ -627,7 +615,6 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Sport Tags Display -->
             <div class="mt-5 pt-3 border-t border-slate-100">
               <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 block mb-2">
                 Môn thể thao quan tâm ({{ form.interests.length }})
@@ -646,7 +633,6 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <!-- Card 2: Upcoming Bookings Widget -->
           <section class="rounded-3xl border-2 border-slate-900/10 bg-white p-6 sm:p-7 shadow-xl shadow-slate-200/80">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <div class="flex items-center gap-2">
@@ -736,9 +722,7 @@ onUnmounted(() => {
           </section>
         </aside>
 
-        <!-- Right Column: Edit Profile & Change Password Forms (7 cols) -->
         <section class="lg:col-span-7 space-y-6">
-          <!-- Card 1: Edit Profile Details -->
           <div class="rounded-3xl border-2 border-slate-900/10 bg-white p-6 sm:p-8 shadow-xl shadow-slate-200/80 relative overflow-hidden">
             <div class="absolute inset-x-0 top-0 h-2 bg-[#BEEA4E]"></div>
 
@@ -753,7 +737,6 @@ onUnmounted(() => {
             </div>
 
             <form class="space-y-6" @submit.prevent="handleSubmit">
-              <!-- Section 1: Avatar Upload -->
               <div>
                 <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-2">Ảnh đại diện</label>
                 <div class="flex items-center gap-4">
@@ -787,7 +770,6 @@ onUnmounted(() => {
                 </p>
               </div>
 
-              <!-- Section 2: Basic Info Grid -->
               <div class="grid gap-4 sm:grid-cols-2 pt-4 border-t border-slate-100">
                 <div class="sm:col-span-2">
                   <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
@@ -876,7 +858,6 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Section 3: Sports Preferences Grid -->
               <div class="pt-4 border-t border-slate-100">
                 <div class="flex items-center justify-between mb-2">
                   <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
@@ -905,7 +886,6 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Action Buttons -->
               <div class="flex items-center justify-end gap-3 pt-6 border-t border-slate-100">
                 <button
                   type="button"
@@ -927,7 +907,6 @@ onUnmounted(() => {
             </form>
           </div>
 
-          <!-- Card 2: Change Password -->
           <div class="rounded-3xl border-2 border-slate-900/10 bg-white p-6 sm:p-8 shadow-xl shadow-slate-200/80 relative overflow-hidden">
             <div class="absolute inset-x-0 top-0 h-2 bg-slate-950"></div>
 

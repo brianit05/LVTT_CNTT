@@ -8,14 +8,12 @@
         :class="`theme-${getNotificationCategory(n)}`"
         @click="handleAction(n)"
       >
-        <!-- Icon Badge -->
         <div class="badge-icon">
           <span v-if="getNotificationCategory(n) === 'approved'">✓</span>
           <span v-else-if="getNotificationCategory(n) === 'rejected'">✕</span>
           <span v-else>⏳</span>
         </div>
 
-        <!-- Main Body -->
         <div class="card-body">
           <div class="card-header">
             <h4 class="card-title">{{ getDisplayTitle(n) }}</h4>
@@ -24,13 +22,11 @@
 
           <p class="card-message">{{ getDisplayMessage(n) }}</p>
 
-          <!-- Rejection reason if available -->
           <div v-if="getNotificationCategory(n) === 'rejected' && getRejectionReason(n)" class="rejection-box">
             <strong>Lý do từ chối:</strong> {{ getRejectionReason(n) }}
           </div>
         </div>
 
-        <!-- Action Button & Close -->
         <div class="card-actions">
           <button type="button" class="btn-action" @click.stop="handleAction(n)">
             {{ getActionButtonLabel(n) }}
@@ -51,18 +47,17 @@ import { computed, watch, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useAdminNotificationStore } from '../stores/adminNotification'
+import { resolveNotificationRoute } from '../utils/notificationLink'
 
 const router = useRouter()
 const auth = useAuthStore()
 const notificationStore = useAdminNotificationStore()
 
-// Chỉ hiển thị các thông báo realtime vừa phát sinh qua socket
 const notifications = computed(() => {
   if (!auth.isAuthenticated) return []
   return notificationStore.liveAlerts || []
 })
 
-// Auto-dismiss banner notifications from popup after 6 seconds (without marking as read in DB)
 const activeTimers = new Map()
 
 const setupAutoDismiss = (items) => {
@@ -163,7 +158,6 @@ const getDisplayTitle = (n) => {
 // Format display message
 const getDisplayMessage = (n) => {
   if (n.type === 'POST_REJECTED' && getRejectionReason(n)) {
-    // Return message without embedded reason since reason has a separate box
     return `Bài đăng "${n.metadata?.postTitle || ''}" không được phê duyệt.`
   }
   if (n.type === 'RATING_REJECTED' && getRejectionReason(n)) {
@@ -241,7 +235,7 @@ const handleAction = async (n) => {
   try {
     dismissNotification(n._id)
     await notificationStore.markAsRead(n._id)
-    const url = normalizeNotificationUrl(n.targetUrl)
+    const url = resolveNotificationRoute(n)
     if (url) {
       router.push(url)
     }
@@ -279,8 +273,6 @@ const handleAction = async (n) => {
   border: 1px solid transparent;
   transition: all 0.25s ease;
 }
-
-/* 🟢 APPROVED / SUCCESS (GREEN) */
 .theme-approved {
   background: linear-gradient(135deg, #059669 0%, #047857 100%);
   border: 1px solid #34d399;
@@ -307,8 +299,6 @@ const handleAction = async (n) => {
   background: #f0fdf4;
   color: #065f46;
 }
-
-/* 🔴 REJECTED / ERROR (RED) */
 .theme-rejected {
   background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
   border: 1px solid #fda4af;
@@ -340,8 +330,6 @@ const handleAction = async (n) => {
   background: #fff1f2;
   color: #9f1239;
 }
-
-/* 🟡 PENDING / WARNING (YELLOW / GOLD) */
 .theme-pending {
   background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
   border: 1px solid #fef08a;

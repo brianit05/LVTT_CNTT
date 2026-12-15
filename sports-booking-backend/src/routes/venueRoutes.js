@@ -15,10 +15,8 @@ const {
 
 const router = express.Router();
 
-// ----- Public -----
 router.get('/', venueController.searchVenues);
 
-// ----- Admin / Owner: đặt TRƯỚC route "/:id" để tránh bị nuốt bởi param -----
 router.get('/pending', protect, authorize(ROLES.ADMIN), venueController.listPendingVenues);
 router.get('/mine', protect, authorize(ROLES.OWNER, ROLES.ADMIN), venueController.getMyVenues);
 
@@ -26,7 +24,6 @@ router.get('/:id', venueController.getVenue);
 router.get('/:id/equipment-availability', venueController.getEquipmentAvailability);
 router.get('/:venueId/courts', courtController.listCourtsByVenue);
 
-// ----- Owner (Chỉ Chủ sân sở hữu trực tiếp mới được sửa giá, cấu hình cơ sở và thêm sân con) -----
 router.post('/', protect, authorize(ROLES.OWNER), validate(createVenueValidation), venueController.createVenue);
 
 router.put(
@@ -63,7 +60,6 @@ router.post(
   courtController.createCourt
 );
 
-// ----- Admin duyệt venue -----
 router.patch(
   '/:id/review',
   protect,

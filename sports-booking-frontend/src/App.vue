@@ -46,7 +46,6 @@ watch(
   { immediate: true }
 )
 
-// Quản lý vòng đời kết nối Realtime Socket.IO & đồng bộ dữ liệu theo phiên đăng nhập (không gọi đúp)
 watch(
   () => auth.user?._id || auth.user?.id || null,
   (userId) => {

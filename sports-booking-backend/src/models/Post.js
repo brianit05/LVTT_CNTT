@@ -27,13 +27,11 @@ const postSchema = new mongoose.Schema(
       index: true,
     },
     level: {
-      // Trình độ: giúp người đọc biết có "cáp" được không
       type: String,
       enum: ['beginner', 'intermediate', 'advanced', 'any'],
       default: 'any',
     },
     time: {
-      // Thời điểm hẹn đá/thi đấu (không nhất thiết gắn với 1 Booking cụ thể)
       type: Date,
       required: [true, 'Vui lòng chọn thời gian hẹn'],
     },
@@ -42,18 +40,15 @@ const postSchema = new mongoose.Schema(
       required: true,
     },
     location_text: {
-      // Địa điểm dạng text tự do (có thể không phải venue trong hệ thống)
       type: String,
       trim: true,
     },
     venue_id: {
-      // Tùy chọn: nếu bài đăng gắn với 1 venue cụ thể trong hệ thống
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Venue',
       set: (v) => (v === '' || v === null || v === 'null' || v === 'undefined' ? undefined : v),
     },
     booking_id: {
-      // Tùy chọn: tham chiếu trực tiếp đơn đặt sân đã có trên hệ thống (1-chạm tìm đồng đội sau đặt sân)
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Booking',
       default: null,
@@ -99,7 +94,6 @@ const postSchema = new mongoose.Schema(
       index: true,
     },
     publishStatus: {
-      // Trạng thái duyệt bài đăng (admin approval workflow)
       type: String,
       enum: ['pending', 'approved', 'rejected'],
       default: 'pending',
@@ -114,12 +108,10 @@ const postSchema = new mongoose.Schema(
       type: Date,
     },
     rejectionReason: {
-      // Lý do từ chối (nếu bị reject)
       type: String,
       trim: true,
     },
     commentCount: {
-      // Đếm nhanh số bình luận, tránh phải count() mỗi lần load feed
       type: Number,
       default: 0,
     },

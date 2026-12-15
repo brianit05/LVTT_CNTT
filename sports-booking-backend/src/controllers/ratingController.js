@@ -5,6 +5,7 @@ const Venue = require('../models/Venue');
 const notificationService = require('../services/notificationService');
 
 // Người dùng tạo đánh giá — chỉ cho phép khi đã chơi xong và được chủ sân xác nhận
+//hiện thông báo có đánh giá sân mới chờ duyệt tới Admin
 const createRating = async (req, res, next) => {
   try {
     const userId = req.user._id;
@@ -14,7 +15,6 @@ const createRating = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Thiếu venue_id hoặc score' });
     }
 
-    // Phân giải slug sang ObjectId nếu venue_id gửi lên là slug
     if (!mongoose.Types.ObjectId.isValid(venue_id)) {
       const v = await Venue.findOne({ slug: venue_id }).select('_id owner_id').lean();
       if (v) venue_id = v._id;
@@ -29,7 +29,6 @@ const createRating = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Chủ sân không thể tự đánh giá sân của chính mình.' });
     }
 
-    // BẮT BUỘC: Tìm xem người dùng có booking ở trạng thái ĐÃ CHƠI & ĐÃ THU TIỀN cho sân này không
     const eligibleBooking = await Booking.findOne({
       user_id: userId,
       venue_id,
@@ -46,13 +45,12 @@ const createRating = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra xem người dùng đã có đánh giá cho sân này chưa (nếu có thì cập nhật lại)
     const existingRating = await Rating.findOne({ user_id: userId, venue_id, status: { $in: ['pending', 'approved'] } });
     if (existingRating) {
       existingRating.score = score;
       existingRating.comment = comment || '';
       existingRating.booking_id = eligibleBooking._id;
-      existingRating.status = 'pending'; // Gửi lại để duyệt
+      existingRating.status = 'pending';
       await existingRating.save();
       return res.status(200).json({ success: true, data: { rating: existingRating }, message: 'Đã cập nhật đánh giá và gửi tới ban quản lý để duyệt' });
     }
@@ -65,7 +63,6 @@ const createRating = async (req, res, next) => {
       comment: comment || '',
     });
 
-    // Tạo 1 notification duy nhất cho admin về đánh giá mới đang chờ duyệt
     await notificationService.createNotification({
       type: 'NEW_REVIEW',
       title: 'Đánh giá mới chờ duyệt',
@@ -90,6 +87,7 @@ const createRating = async (req, res, next) => {
 };
 
 // Chủ sân phản hồi công khai đánh giá của khách hàng trên cơ sở của mình
+//hiện thông báo Chủ sân đã phản hồi đánh giá tới Người chơi
 const replyToRating = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -180,7 +178,7 @@ const getPendingRatings = async (req, res, next) => {
 // Admin: list ratings, optionally filter by status
 const getRatings = async (req, res, next) => {
   try {
-    const status = req.query.status; // optional
+    const status = req.query.status;
     const q = {};
     if (status) q.status = status;
 
@@ -197,6 +195,7 @@ const getRatings = async (req, res, next) => {
 };
 
 // Admin duyệt đánh giá: approve hoặc reject
+//hiện thông báo kết quả duyệt/từ chối đánh giá tới Người chơi và Chủ sân
 const approveRating = async (req, res, next) => {
   try {
     const ratingId = req.params.id;
@@ -221,7 +220,6 @@ const approveRating = async (req, res, next) => {
         metadata: { score: rating.score, venueId: rating.venue_id },
       });
 
-      // Recompute venue rating and count
       const agg = await Rating.aggregate([
         { $match: { venue_id: rating.venue_id, status: 'approved' } },
         { $group: { _id: '$venue_id', avg: { $avg: '$score' }, count: { $sum: 1 } } },
@@ -232,7 +230,6 @@ const approveRating = async (req, res, next) => {
         ratingCount: stats ? stats.count : 0,
       });
 
-      // Thông báo cho người đánh giá & chủ sân
       try {
         const venue = await Venue.findById(rating.venue_id).select('name owner_id slug');
         await notificationService.createNotification({
@@ -280,7 +277,6 @@ const approveRating = async (req, res, next) => {
         metadata: { score: rating.score, venueId: rating.venue_id, reason: reason || '' },
       });
 
-      // Recompute venue rating and count sau khi ẩn/từ chối
       const agg = await Rating.aggregate([
         { $match: { venue_id: rating.venue_id, status: 'approved' } },
         { $group: { _id: '$venue_id', avg: { $avg: '$score' }, count: { $sum: 1 } } },
@@ -291,7 +287,6 @@ const approveRating = async (req, res, next) => {
         ratingCount: stats ? stats.count : 0,
       });
 
-      // Thông báo từ chối cho người đánh giá kèm lý do
       try {
         const venue = await Venue.findById(rating.venue_id).select('name slug');
         await notificationService.createNotification({

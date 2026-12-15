@@ -11,7 +11,6 @@ const addComment = async (postId, userId, content) => {
 
   const comment = await Comment.create({ post_id: postId, user_id: userId, content });
 
-  // Cập nhật nhanh commentCount để feed không cần count() riêng
   post.commentCount += 1;
   await post.save();
 

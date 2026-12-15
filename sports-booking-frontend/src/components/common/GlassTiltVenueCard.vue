@@ -106,14 +106,12 @@ const hasRating = computed(() => Number(props.venue?.rating || 0) > 0)
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
   >
-    <!-- Dynamic 3D Glare Reflection Layer -->
     <div
       class="pointer-events-none absolute inset-0 z-30 rounded-2xl mix-blend-overlay overflow-hidden"
       :style="glareStyle"
     ></div>
 
     <div class="tilt-card-inner flex flex-col h-full rounded-2xl overflow-hidden">
-      <!-- Image Area -->
       <div class="relative h-48 w-full overflow-hidden bg-slate-900">
         <img
           :src="venueImg"
@@ -123,7 +121,6 @@ const hasRating = computed(() => Number(props.venue?.rating || 0) > 0)
         />
         <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent"></div>
 
-        <!-- Rating & Match Score Badges -->
         <div class="absolute top-3 right-3 z-20 layer-pop-3d flex flex-col items-end gap-1.5">
           <span class="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-black text-slate-900 shadow-md backdrop-blur border border-white/60">
             <font-awesome-icon icon="fa-solid fa-star" class="text-amber-500 text-[10px]" />
@@ -138,7 +135,6 @@ const hasRating = computed(() => Number(props.venue?.rating || 0) > 0)
           </span>
         </div>
 
-        <!-- Sport Badge Tag -->
         <div class="absolute top-3 left-3 flex flex-wrap gap-1.5 z-20 layer-pop-3d">
           <span
             v-for="sport in (venue.sports || ['Thể thao']).slice(0, 1)"
@@ -155,7 +151,6 @@ const hasRating = computed(() => Number(props.venue?.rating || 0) > 0)
           </span>
         </div>
 
-        <!-- Location Bottom Strip -->
         <div class="absolute bottom-2.5 left-3 right-3 z-10 flex items-center justify-between gap-2">
           <p class="text-[11px] font-bold text-white/95 flex items-center gap-1.5 truncate drop-shadow">
             <font-awesome-icon icon="fa-solid fa-location-dot" class="text-[#BEEA4E] text-[11px]" />
@@ -170,7 +165,6 @@ const hasRating = computed(() => Number(props.venue?.rating || 0) > 0)
         </div>
       </div>
 
-      <!-- Text & Pricing Area -->
       <div class="flex flex-1 flex-col justify-between p-4 bg-white">
         <div>
           <h3 class="font-display text-base font-black uppercase tracking-tight text-slate-900 group-hover:text-emerald-700 transition-colors line-clamp-1 layer-pop-subtle">
@@ -189,7 +183,6 @@ const hasRating = computed(() => Number(props.venue?.rating || 0) > 0)
             <span>{{ venue.matchReasons[0] }}</span>
           </p>
 
-          <!-- Highlights pill row -->
           <div class="mt-3 flex items-center gap-2 text-[11px] text-slate-600 flex-wrap">
             <span class="inline-flex items-center gap-1 font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
               <font-awesome-icon icon="fa-solid fa-layer-group" class="text-[#76933d] text-[10px]" />
@@ -202,7 +195,6 @@ const hasRating = computed(() => Number(props.venue?.rating || 0) > 0)
           </div>
         </div>
 
-        <!-- Price & CTA Button -->
         <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 layer-pop-cta">
           <div>
             <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Giá chỉ từ</span>

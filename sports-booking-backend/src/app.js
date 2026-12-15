@@ -22,7 +22,6 @@ const { notFound, errorHandler } = require('./middlewares/errorMiddleware');
 const app = express();
 app.set('trust proxy', 1);
 
-// Middleware cơ bản
 app.use(
   cors({
     origin: process.env.CLIENT_URL || '*',
@@ -33,12 +32,10 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
-// Health check
 app.get('/api/health', (req, res) => {
   res.status(200).json({ success: true, message: 'API đang hoạt động' });
 });
 
-// Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/venues', venueRoutes);
 app.use('/api/courts', courtRoutes);
@@ -55,7 +52,6 @@ app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/equipment-rentals', equipmentRentalRoutes);
 
-// 404 + Error handler (luôn đặt cuối cùng)
 app.use(notFound);
 app.use(errorHandler);
 

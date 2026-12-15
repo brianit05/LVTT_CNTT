@@ -11,7 +11,6 @@ const registerNotificationHandlers = (_io, socket) => {
 
   socket.on('join_user_notifications', () => {
     if (socket.user?._id) {
-      // Bảo mật: Luôn khóa cứng theo user._id từ JWT, bỏ qua mọi userId giả mạo từ client
       socket.join(`user_${socket.user._id}`);
     }
   });

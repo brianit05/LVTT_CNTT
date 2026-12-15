@@ -16,7 +16,6 @@ const {
 
 const router = express.Router();
 
-// Mọi role đã đăng nhập đều có thể đặt sân (chủ sân bị chặn tự đặt sân của chính mình tại tầng Service)
 router.post('/', protect, validate(createBookingValidation), bookingController.createBooking);
 router.post(
   '/owner/walk-in',

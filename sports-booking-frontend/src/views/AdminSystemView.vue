@@ -6,7 +6,6 @@ import { useAdminNotificationStore } from '../stores/adminNotification'
 import { useToastStore } from '../stores/toast'
 import './admin/admin.css'
 
-// Sub-components
 import AdminHeader from './admin/components/AdminHeader.vue'
 import AdminSidebar from './admin/components/AdminSidebar.vue'
 import AdminOverviewTab from './admin/components/AdminOverviewTab.vue'
@@ -146,10 +145,9 @@ const posts = ref([])
 const postsLoading = ref(false)
 const postActionLoadingId = ref(null)
 
-// --- GENERIC REJECTION / ACTION MODAL STATE ---
 const genericRejectModal = reactive({
   isOpen: false,
-  type: '', // 'post' | 'request' | 'venue' | 'review' | 'booking' | 'comment' | 'dispute_refund' | 'dispute_reject' | 'owner_remind' | 'owner_lock_venues' | 'delete_post'
+  type: '',
   targetItem: null,
   targetId: null,
   targetName: '',
@@ -481,6 +479,19 @@ async function approvePost(id) {
   }
 }
 
+async function dismissPostReports(id) {
+  postActionLoadingId.value = id
+  try {
+    await api.put(`/admin/posts/${id}/dismiss-reports`)
+    await loadPosts()
+    setRequestMessage('Đã bỏ qua báo cáo vi phạm và giữ lại bài đăng.')
+  } catch (e) {
+    setRequestMessage(e.response?.data?.message || 'Không thể xử lý báo cáo bài đăng.')
+  } finally {
+    postActionLoadingId.value = null
+  }
+}
+
 function deletePost(id) {
   const found = posts.value.find((p) => String(p._id) === String(id))
   openGenericRejectModal({
@@ -626,6 +637,7 @@ async function openDetail(type, item, { skipUrlSync = false } = {}) {
     venue: `/admin/venues/${item._id}`,
     booking: `/admin/bookings/${item._id}`,
     request: `/admin/requests/${item._id}`,
+    post: `/admin/posts/${item._id}`,
   }
 
   if (!endpointMap[type]) {
@@ -636,7 +648,15 @@ async function openDetail(type, item, { skipUrlSync = false } = {}) {
   try {
     const response = await api.get(endpointMap[type])
     const payload = response.data?.data || {}
-    const nextItem = payload.user || payload.owner || payload.venue || payload.booking || payload.request || item
+    const nextItem =
+      payload.user ||
+      payload.owner ||
+      payload.venue ||
+      payload.booking ||
+      payload.request ||
+      payload.post ||
+      (type === 'post' && payload._id ? payload : null) ||
+      item
     selectedDetail.value = { type, item: nextItem }
   } catch (error) {
     console.error('Load detail failed:', error)
@@ -736,11 +756,25 @@ function getBookingDetailFields(item) {
     ['Thời gian kết thúc', item.end_time ? new Date(item.end_time).toLocaleString('vi-VN') : '—'],
     ['Tổng tiền đơn', currency.format(Number(item.total_price || 0))],
     ['Tiền cọc VNPay', item.deposit_paid ? `Đã cọc ${currency.format(Number(item.deposit_amount || 0))}` : 'Chưa đặt cọc'],
-    ['Hoa hồng nền tảng', currency.format(item.commission !== undefined ? Number(item.commission) : Math.round(Number(item.total_price || 0) * 0.05))],
+    [
+      'Hoa hồng nền tảng',
+      item.is_walk_in
+        ? '0 ₫ (Khách tại quầy — 0%)'
+        : item.status === 'cancelled' || item.dispute_status === 'refunded'
+          ? '0 ₫ (Đơn hủy / hoàn cọc)'
+          : currency.format(
+              item.commission_amount !== undefined && item.commission_amount !== null
+                ? Number(item.commission_amount)
+                : item.commission !== undefined
+                  ? Number(item.commission)
+                  : Math.round(Number(item.total_price || 0) * 0.05)
+            ),
+    ],
     ['Hình thức thanh toán', item.payment_method === 'vnpay' ? 'VNPay' : item.payment_method === 'bank_transfer' ? 'Chuyển khoản' : 'Tiền mặt'],
     ['Trạng thái thanh toán', item.paid ? 'Đã thanh toán' : 'Chưa thanh toán'],
     ['Trạng thái đơn', formatStatus(item.status)],
     ['Bên thực hiện hủy', item.cancelled_by ? (cancelActorMap[item.cancelled_by] || item.cancelled_by) : '—'],
+    ['Lý do hủy đơn', item.cancel_reason || '—'],
     ['Ghi chú', item.note || 'Không có'],
     ['Lý do hủy (nếu có)', item.cancel_reason || '—'],
     ['Nội dung khiếu nại của Khách', item.dispute_reason || '—'],
@@ -767,7 +801,6 @@ function getRequestDetailFields(item) {
     ['Mô tả / Ghi chú từ người gửi', item.description || 'Không có mô tả thêm'],
   ]
 
-  // Bóc tách thông tin đăng ký sân mới dạng chữ tiếng Việt rõ ràng (Không để mã JSON)
   if (item.type === 'venue_registration') {
     if (venueInfo.name) fields.push(['Tên cơ sở sân đăng ký', venueInfo.name])
     if (venueInfo.region) fields.push(['Khu vực / Miền', venueInfo.region])
@@ -787,7 +820,6 @@ function getRequestDetailFields(item) {
     }
   }
 
-  // Bóc tách hồ sơ xin làm chủ sân dạng chữ kết hợp với thông tin Profile người đăng ký
   if (item.type === 'become_owner') {
     const fullName = profile.full_name || payload.full_name || requestUser.name
     if (fullName) fields.push(['Họ và tên đầy đủ', fullName])
@@ -822,6 +854,7 @@ function getRequestDetailFields(item) {
 
 function getPostDetailFields(item) {
   const author = item.user_id || {}
+  const reportCount = Number(item.reportCount || (Array.isArray(item.reports) ? item.reports.length : 0))
   const fields = [
     ['Tiêu đề bài viết', item.title || '—'],
     ['Tác giả', author.name || 'Không rõ'],
@@ -829,9 +862,13 @@ function getPostDetailFields(item) {
     ['Môn thể thao', item.sport_type || 'Thể thao'],
     ['Khu vực / Tỉnh thành', item.province || 'Toàn quốc'],
     ['Trạng thái duyệt', formatStatus(item.publishStatus || item.status)],
+    ['Số lượt báo cáo', reportCount > 0 ? `⚠️ ${reportCount} lượt báo cáo vi phạm` : '0 lượt'],
     ['Ngày đăng', item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—'],
     ['Nội dung bài viết', item.content || '—'],
   ]
+  if (item.rejectionReason) {
+    fields.push(['Lý do từ chối / gỡ bài', item.rejectionReason])
+  }
   if (item.images && item.images.length) {
     fields.push(['Hình ảnh bài đăng', item.images[0]])
   }
@@ -1180,7 +1217,6 @@ const ratingsFiltered = computed(() => {
 
 const notificationStore = useAdminNotificationStore()
 
-// Lắng nghe thông báo realtime để tự động cập nhật danh sách và badge số đếm
 watch(
   () => notificationStore.liveAlerts.length,
   async (newLen, oldLen) => {
@@ -1213,7 +1249,6 @@ watch(
     />
 
     <main class="admin-main-panel">
-      <!-- Admin Dedicated Top Header -->
       <AdminHeader
         :active-section="activeSection"
         :nav-sections="navSections"
@@ -1236,7 +1271,6 @@ watch(
       </div>
 
       <template v-else>
-        <!-- Tab 1: Tổng quan -->
         <AdminOverviewTab
           v-if="activeSection === 'overview'"
           :dashboard="dashboard"
@@ -1246,7 +1280,6 @@ watch(
           @open-detail="openDetail"
         />
 
-        <!-- Các Tab Quản lý -->
         <section v-else class="management-section">
           <div v-if="activeSection !== 'bookings'" class="section-toolbar">
             <div class="section-title-wrap">
@@ -1281,7 +1314,6 @@ watch(
             </div>
           </div>
 
-          <!-- Tab: Đơn đặt sân -->
           <AdminBookingsTab
             v-if="activeSection === 'bookings'"
             :bookings="bookings"
@@ -1298,7 +1330,6 @@ watch(
             @resolve-dispute="handleResolveDispute"
           />
 
-          <!-- Tab: Người dùng -->
           <AdminUsersTab
             v-else-if="activeSection === 'users'"
             :filtered-users="filteredUsers"
@@ -1309,7 +1340,6 @@ watch(
             @toggle-user="toggleUser"
           />
 
-          <!-- Tab: Chủ sân -->
           <AdminOwnersTab
             v-else-if="activeSection === 'owners'"
             :filtered-owners="filteredOwners"
@@ -1321,7 +1351,6 @@ watch(
             @owner-debt-action="handleOwnerDebtAction"
           />
 
-          <!-- Tab: Sân -->
           <AdminVenuesTab
             v-else-if="activeSection === 'venues'"
             :filtered-venues="filteredVenues"
@@ -1335,7 +1364,6 @@ watch(
             @open-reject-modal="openVenueRejectModal"
           />
 
-          <!-- Tab: Yêu cầu -->
           <AdminRequestsTab
             v-else-if="activeSection === 'requests'"
             :filtered-requests="filteredRequests"
@@ -1348,7 +1376,6 @@ watch(
             @open-reject-modal="openRequestRejectModal"
           />
 
-          <!-- Tab: Bài đăng -->
           <AdminPostsTab
             v-else-if="activeSection === 'posts'"
             :filtered-posts="filteredPosts"
@@ -1359,11 +1386,11 @@ watch(
             :format-status="formatStatus"
             @open-detail="openDetail"
             @approve-post="approvePost"
+            @dismiss-post-reports="dismissPostReports"
             @open-reject-post-modal="openPostRejectModal"
             @delete-post="deletePost"
           />
 
-          <!-- Tab: Bình luận -->
           <AdminCommentsTab
             v-else-if="activeSection === 'comments'"
             :comments-filtered="filteredComments"
@@ -1374,7 +1401,6 @@ watch(
             @toggle-user-status="toggleUser"
           />
 
-          <!-- Tab: Đánh giá -->
           <AdminReviewsTab
             v-else-if="activeSection === 'reviews'"
             :ratings-filtered="ratingsFiltered"
@@ -1387,7 +1413,6 @@ watch(
             @open-reject-modal="openReviewRejectModal"
           />
 
-          <!-- Tab: Cấu hình Sàn & Nhật ký Audit Log -->
           <AdminSettingsAuditTab
             v-else-if="activeSection === 'settings'"
           />
@@ -1395,7 +1420,6 @@ watch(
       </template>
     </main>
 
-    <!-- Modal Chi tiết -->
     <AdminDetailModal
       v-if="selectedDetail"
       :selected-detail="selectedDetail"
@@ -1406,14 +1430,17 @@ watch(
       @toggle-user="(user) => { toggleUser(user); closeDetail(); }"
       @change-venue-status="(venue, status) => { changeVenueStatus(venue, status); closeDetail(); }"
       @update-booking-status="(id, status) => { updateBookingStatus(id, status); closeDetail(); }"
+      @resolve-dispute="(booking, res) => { closeDetail(); handleResolveDispute(booking, res); }"
       @approve-post="(id) => { approvePost(id); closeDetail(); }"
+      @dismiss-post-reports="(id) => { dismissPostReports(id); closeDetail(); }"
+      @delete-post="(id) => { closeDetail(); deletePost(id); }"
       @moderate-rating="(id, action) => { moderateRating(id, action); closeDetail(); }"
       @open-reject-modal="handleDetailReject"
     />
 
-    <!-- Modal Nhập Lý Do Từ Chối Dùng Chung Cho Mọi Loại Đối Tượng -->
     <AdminRejectGenericModal
       :is-open="genericRejectModal.isOpen"
+      :modal-type="genericRejectModal.type"
       :title="genericRejectModal.title"
       :badge="genericRejectModal.badge"
       :target-name="genericRejectModal.targetName"

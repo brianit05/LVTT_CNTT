@@ -46,7 +46,6 @@ async function copyText(label, val) {
       if (copiedField.value === label) copiedField.value = ''
     }, 1800)
   } catch {
-    // ignore
   }
 }
 
@@ -134,7 +133,6 @@ onMounted(() => {
 <template>
   <div class="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4 sm:p-6 font-body tabular-nums">
     <div class="max-w-lg w-full rounded-3xl border border-slate-800 bg-slate-900 p-6 sm:p-8 shadow-2xl space-y-6">
-      <!-- Header -->
       <div class="flex items-center gap-3.5 pb-4 border-b border-slate-800">
         <div class="rounded-xl bg-white px-2.5 py-1.5 shadow-sm shrink-0">
           <span class="font-black text-blue-700 text-lg tracking-tighter">
@@ -149,7 +147,6 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Error State -->
       <div v-if="errorMsg" class="space-y-4 text-center py-4">
         <div class="w-14 h-14 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto text-xl">
           <font-awesome-icon icon="fa-solid fa-circle-exclamation" />
@@ -164,7 +161,6 @@ onMounted(() => {
         </button>
       </div>
 
-      <!-- Redirecting State -->
       <div v-else class="space-y-5">
         <div class="text-center space-y-3 py-2">
           <div class="w-14 h-14 border-4 border-[#BEEA4E]/25 border-t-[#BEEA4E] rounded-full animate-spin mx-auto"></div>
@@ -176,7 +172,6 @@ onMounted(() => {
           </p>
         </div>
 
-        <!-- Sandbox Test Card Helper -->
         <div class="rounded-2xl border border-slate-800 bg-slate-950/80 p-4 space-y-2.5 text-xs">
           <div class="flex items-center justify-between">
             <span class="font-bold text-slate-300 uppercase tracking-wider text-[10px]">

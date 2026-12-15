@@ -2,7 +2,6 @@ const Notification = require('../models/Notification');
 
 let io = null;
 
-// Đặt io instance khi server khởi tạo
 const setIO = (ioInstance) => {
   io = ioInstance;
 };
@@ -27,7 +26,6 @@ const createNotification = async (data) => {
       metadata: data.metadata || {},
     });
 
-    // Emit realtime nếu có io
     if (io) {
       if (targetUserId) {
         io.to(`user_${targetUserId}`).emit('new_notification', notification);

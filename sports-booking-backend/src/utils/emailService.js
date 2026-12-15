@@ -17,7 +17,7 @@ const createTransporter = () => {
   return nodemailer.createTransport({
     host,
     port,
-    secure: port === 465, // true nếu 465, false nếu 587/25
+    secure: port === 465,
     auth: {
       user,
       pass,
@@ -116,7 +116,6 @@ const sendPasswordResetOtpEmail = async (toEmail, otp, userName = 'Bạn') => {
     return { sent: true, messageId: info.messageId };
   } catch (error) {
     console.error(`[EMAIL ERROR] Lỗi khi gửi email qua SMTP: ${error.message}`);
-    // Không làm sập flow nếu gửi mail lỗi, vẫn cho phép tiếp tục
     return { sent: false, error: error.message };
   }
 };

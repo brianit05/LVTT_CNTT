@@ -9,17 +9,14 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
   const unreadCount = ref(0)
   const isLoading = ref(false)
   const socket = ref(null)
-  // Chỉ lưu các thông báo mới nhận realtime qua socket trong phiên làm việc hiện tại
   const liveAlerts = ref([])
 
   const dismissAlert = (id) => {
     liveAlerts.value = liveAlerts.value.filter((a) => String(a._id) !== String(id))
   }
 
-  // Computed properties
   const unreadNotifications = computed(() => notifications.value.filter((n) => !n.isRead))
 
-  // Fetch all notifications
   const fetchNotifications = async (page = 1, limit = 50) => {
     try {
       isLoading.value = true
@@ -38,7 +35,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     }
   }
 
-  // Fetch unread count
   const fetchUnreadCount = async () => {
     try {
       const response = await api.get('/notifications/unread/count')
@@ -50,7 +46,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     }
   }
 
-  // Fetch unread notifications
   const fetchUnreadNotifications = async () => {
     try {
       const response = await api.get('/notifications/unread')
@@ -63,7 +58,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     }
   }
 
-  // Mark notification as read
   const markAsRead = async (notificationId) => {
     try {
       dismissAlert(notificationId)
@@ -80,7 +74,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     }
   }
 
-  // Mark all as read
   const markAllAsRead = async () => {
     try {
       liveAlerts.value = []
@@ -96,7 +89,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     }
   }
 
-  // Delete notification
   const deleteNotification = async (notificationId) => {
     try {
       dismissAlert(notificationId)
@@ -108,7 +100,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     }
   }
 
-  // Initialize Socket.io and listen for new notifications
   const initializeNotificationSocket = (user = null) => {
     socket.value = initializeSocket(user)
 
@@ -122,15 +113,12 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
 
     onNewNotification(async (notification) => {
       if (!notification || !notification._id) return
-      // Deduplicate by ID
       const exists = notifications.value.some((n) => String(n._id) === String(notification._id))
       if (exists) return
 
       console.log('[Notification] Received new notification:', notification)
-      // Add to beginning of list
       notifications.value.unshift(notification)
       unreadCount.value += 1
-      // Bật banner realtime duy nhất khi nhận qua socket
       liveAlerts.value.unshift(notification)
 
       if (['REQUEST_APPROVED', 'VENUE_APPROVED', 'REQUEST_REJECTED', 'VENUE_REJECTED'].includes(notification.type)) {
@@ -138,7 +126,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
           const auth = useAuthStore()
           await auth.refreshUser()
         } catch (e) {
-          // ignore
         }
       }
     })
@@ -167,12 +154,10 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     })
   }
 
-  // Cleanup socket
   const cleanupSocket = () => {
     leaveAdminNotifications()
   }
 
-  // Reset store & ngắt kết nối Socket an toàn khi đăng xuất
   const reset = () => {
     disconnectSocket()
     socket.value = null
@@ -181,7 +166,6 @@ export const useAdminNotificationStore = defineStore('adminNotification', () => 
     unreadCount.value = 0
   }
 
-  // Initialize on store creation
   const initialize = async (user = null) => {
     try {
       initializeNotificationSocket(user)

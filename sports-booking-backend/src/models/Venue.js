@@ -68,7 +68,7 @@ const venueSchema = new mongoose.Schema(
       default: [],
     },
     images: {
-      type: [String], // URL ảnh (Cloudinary/S3)
+      type: [String],
       default: [],
     },
     business_license_url: {
@@ -107,7 +107,6 @@ const venueSchema = new mongoose.Schema(
       sparse: true,
       unique: true,
     },
-    // Trạng thái kiểm duyệt bởi Admin — sân mới đăng ký mặc định 'pending', có thể khóa 'locked'
     status: {
       type: String,
       enum: ['pending', 'approved', 'rejected', 'locked'],

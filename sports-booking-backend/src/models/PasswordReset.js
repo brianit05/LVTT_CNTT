@@ -32,7 +32,6 @@ const passwordResetSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// TTL index: MongoDB tự động xóa document khi expiresAt qua thời hạn
 passwordResetSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model('PasswordReset', passwordResetSchema);
